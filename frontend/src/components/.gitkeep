@@ -1,0 +1,19 @@
+// =============================================================================
+// FinDecode - React Components Directory
+// =============================================================================
+// This directory contains reusable React components for the FinDecode
+// Banking Knowledge Assistant frontend.
+//
+// Planned components:
+//   - ChatWindow       : Main chat conversation display area
+//   - MessageBubble    : Individual message bubble (user / assistant)
+//   - InputArea        : Text input field with send and upload buttons
+//   - FileUploader     : Document upload component (PDF, DOCX, images, text)
+//   - LoadingSpinner   : Loading indicator while waiting for responses
+//   - Header           : Application header with title and navigation
+//   - Footer           : Application footer with attribution
+//   - SourceCitation   : Citation display component for source references
+//
+// Each component should be a self-contained .jsx file with its own
+// CSS module or styled-component for styling.
+// =============================================================================

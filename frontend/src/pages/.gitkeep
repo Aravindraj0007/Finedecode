@@ -1,0 +1,14 @@
+// =============================================================================
+// FinDecode - React Pages Directory
+// =============================================================================
+// This directory contains page-level React components that represent
+// distinct views/routes in the FinDecode application.
+//
+// Planned pages:
+//   - ChatPage    : Main chat interface for banking Q&A
+//   - HomePage    : Landing page with project overview
+//   - AboutPage   : About the project and team
+//
+// Each page component composes smaller components from the components/
+// directory and handles page-level state and data fetching.
+// =============================================================================
