@@ -4,13 +4,13 @@
 > your Ideation-Phase submission — no separate form. Keep it living; update it as
 > your design evolves.
 
-- **Team name:** _<!-- your team name -->_
-- **Team code:** _<!-- e.g. TEAM-000 (from your organizers) -->_
-- **Track:** _<!-- AI for Good Health & Well-being / Zero Hunger & Economic Growth / Sustainable Cities & Climate Action / Strong Institutions -->_
-- **Members:** _<!-- Name (GitHub @handle), Name (@handle), … -->_
+- **Team name:** Team Glitch
+- **Team code:** TEAM-071
+- **Track:** AI for Strong Institutions
+- **Members:** Aravindraj M (@Aravindraj0007), Karthick N (@Karthick-564), Kishore Muthupalani (@Kishore-mp45), Santhiya Joe Harson J (@joeharson) .
 
 ## 1. Problem
-_What problem are you solving, and why does it matter? Who feels it today?_
+Bank customers opening a new account or credit card — like Priya, opening her first savings account on her phone between classes — are handed a legal document they are expected to read, understand, and agree to within minutes, often for the first time. Buried in that document are the clauses that matter most: maintenance fees, overdraft charges, early closure penalties, and rate triggers.
 
 ## 2. Who it helps
 _The specific people or community that benefits, and how you'll reach them._
