@@ -18,7 +18,7 @@ Ravi is 62 and wants to apply for a small personal loan. He struggles to underst
 
 
 ## 3. Proposed solution
-Build a multilingual Agentic AI platform using RAG that indexes official documents from India's top banks. The system extracts and structures document content, creates parent-child chunks, generates BAAI/bge-m3 embeddings, and stores them in Qdrant. At query time, a simple rule-based request classifier distinguishes between a user query alone and a user query accompanied by an uploaded document. The Retrieval Agent retrieves the relevant knowledge, and the Response Agent uses Llama-3.3-70b-versatile through an API to produce a grounded answer with source citations.
+Build a multilingual Agentic AI platform using RAG that indexes official documents from India's top banks. The system extracts and structures document content, creates parent-child chunks, generates BAAI/bge-m3 embeddings, and stores them in Qdrant. At query time, a simple rule-based request classifier distinguishes between a user query alone and a user query accompanied by an uploaded document. The Retrieval Agent retrieves the relevant knowledge, and the Response Agent uses Llama-3.3-70b-versatile to produce a grounded answer with source citations.
 
 ## 4. High-level architecture
 ![FinDecode High-Level Architecture](docs/High_level_architecture.jpeg)
