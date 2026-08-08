@@ -1,43 +1,53 @@
 # Architecture Proposal
 
-> Fill this out and commit it by **Friday, July 24 · 11:59 PM IST**. This file *is*
-> your Ideation-Phase submission — no separate form. Keep it living; update it as
-> your design evolves.
-
 - **Team name:** Team Glitch
 - **Team code:** TEAM-071
 - **Track:** AI for Strong Institutions
-- **Members:**
-  - Aravindraj M (@[Aravindraj0007](https://github.com/Aravindraj0007))
-  - Karthick N (@[Karthick-564](https://github.com/Karthick-564))
-  - Kishore Muthupalani (@[Kishore-mp45](https://github.com/Kishore-mp45))
-  - Santhiya Joe Harson J (@[joeharson](https://github.com/joeharson))
+### Members
+
+- **Aravindraj M** — [Aravindraj0007](https://github.com/Aravindraj0007)
+- **Karthick N** — [Karthick-564](https://github.com/Karthick-564)
+- **Kishore Muthupalani** — [Kishore-mp45](https://github.com/Kishore-mp45)
+- **Santhiya Joe Harson J** — [joeharson](https://github.com/joeharson)
 
 ## 1. Problem
-Bank customers opening a new account or credit card - like Priya, opening her first savings account on her phone between classes - are handed a legal document they are expected to read, understand, and agree to within minutes, often for the first time. Buried in that document are the clauses that matter most: maintenance fees, overdraft charges, early closure penalties, and rate triggers.
+Customers often struggle to understand banking regulations, service charges, account rules, KYC policies, loan documents, and official circulars because information is spread across multiple websites and lengthy PDFs. First-time and less technically literate users may find this information especially difficult to locate, interpret, and compare.
 
 ## 2. Who it helps
-Priya is 20, opening her first savings account online during a break between classes.
+Ravi is 62 and wants to apply for a small personal loan. He struggles to understand complex banking terms, eligibility rules, interest rates, and required documents. FinDecode explains the information in simple language using official bank sources.
+
 
 ## 3. Proposed solution
-_Your approach in a few sentences — what you'll build and how it addresses the problem._
+Build a multilingual Agentic AI platform using RAG that indexes official documents from India's top banks. The system extracts and structures document content, creates parent-child chunks, generates BAAI/bge-m3 embeddings, and stores them in Qdrant. At query time, a simple rule-based request classifier distinguishes between a user query alone and a user query accompanied by an uploaded document. The Retrieval Agent retrieves the relevant knowledge, and the Response Agent uses Llama-3.3-70b-versatile through an API to produce a grounded answer with source citations.
 
 ## 4. High-level architecture
-_Key components and how data flows. A diagram is welcome (drop an image in `/docs`)._
-
-```
-<!-- e.g. Mobile PWA → Vercel function → Gemini API (OCR) → Postgres
-             ↘ Cloud Run cron for the nightly sync -->
-```
+![FinDecode High-Level Architecture](Docs/High_level_architecture.png)
 
 ## 5. Tech stack
-_Languages, frameworks, and the Google/AI tools you plan to use (Gemini API, Cloud Run, Firebase, etc.)._
+| Layer | Technology |
+|---|---|
+| **Frontend** | React + Vite |
+| **Backend** | FastAPI |
+| **AI / RAG Framework** | LangChain |
+| **Document Processing** | PyPDFLoader + PaddleOCR (PP-StructureV3) |
+| **Chunking** | Parent-Child Chunking |
+| **Embedding** | BAAI/bge-m3 |
+| **Vector Database** | Qdrant |
+| **LLM** | Llama-3.3-70B |
+| **Routing** | Rule-Based Request Classifier |
+| **Language** | Python + JavaScript (JSX) |
+| **Version Control** | Git + GitHub |
 
 ## 6. Milestones to hackathon day
-_A rough plan from now to Aug 8–9._
-
-- [ ] …
-- [ ] …
+- [ ] Finalize the project setup and development plan
+- [ ] Complete the core backend and AI functionality
+- [ ] Complete the frontend and user interface
+- [ ] Integrate all major components
+- [ ] Test the complete system with real use cases
+- [ ] Fix bugs and improve the overall system
+- [ ] Prepare the final demo and presentation
+- [ ] Complete documentation and final submission
 
 ## 7. Open questions / help needed
-_Anything you're unsure about or want mentor input on._
+Feedback on our project approach and scope
+Guidance on the expected final deliverables
