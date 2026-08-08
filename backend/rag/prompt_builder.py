@@ -18,30 +18,60 @@
 
 
 # ---------------------------------------------------------------------------
-# TODO: Implement the prompt builder
+# Prompt Builder Implementation
 # ---------------------------------------------------------------------------
-# def build_prompt(
-#     query: str,
-#     context: str,
-#     query_type: str = "query_only"
-# ) -> list[dict]:
-#     """
-#     Build the full message list for the LLM API call.
-#
-#     Selects the appropriate system prompt template based on query_type
-#     and assembles the messages in OpenAI chat format.
-#
-#     Args:
-#         query      : The user's question.
-#         context    : Assembled parent-child context from the context builder.
-#         query_type : "query_only" or "query_with_document".
-#
-#     Returns:
-#         A list of message dicts in the OpenAI chat format:
-#             [
-#                 {"role": "system", "content": "..."},
-#                 {"role": "user", "content": "..."}
-#             ]
-#     """
-#     pass
+def build_prompt(
+    query: str,
+    context: dict,
+    query_type: str = "query_only"
+) -> list[dict]:
+    """
+    Build the full message list for the LLM API call.
+
+    Selects the appropriate system prompt template based on query_type
+    and assembles the messages in OpenAI chat format.
+
+    Args:
+        query      : The user's question.
+        context    : Assembled parent-child context from the context builder (as a dict).
+        query_type : "query_only" or "query_with_document".
+
+    Returns:
+        A list of message dicts in the OpenAI chat format:
+            [
+                {"role": "system", "content": "..."},
+                {"role": "user", "content": "..."}
+            ]
+    """
+    from backend.llm.prompts import BANKING_ASSISTANT_PROMPT, DOCUMENT_QA_PROMPT, NO_CONTEXT_PROMPT
+    import logging
+
+    logger = logging.getLogger(__name__)
+
+    # Extract the formatted context string
+    formatted_context = context.get("formatted_context", "").strip()
+
+    if not formatted_context:
+        # If there's no context, use the NO_CONTEXT_PROMPT (though response agent might handle this directly)
+        system_content = NO_CONTEXT_PROMPT.format(query=query)
+        user_content = query
+        logger.info("[prompt_builder] No context found. Using NO_CONTEXT_PROMPT.")
+    else:
+        # Select prompt based on query_type
+        if query_type == "query_with_document":
+            template = DOCUMENT_QA_PROMPT
+        else:
+            template = BANKING_ASSISTANT_PROMPT
+            
+        system_content = template.format(context=formatted_context, query=query)
+        
+        # User content is cleanly separated
+        user_content = query
+
+    messages = [
+        {"role": "system", "content": system_content},
+        {"role": "user", "content": user_content}
+    ]
+
+    return messages
 # ---------------------------------------------------------------------------

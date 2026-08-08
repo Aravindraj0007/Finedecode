@@ -1,43 +1,6 @@
-<p align="center">
-  <h1 align="center">🏦 FinDecode</h1>
-  <p align="center">
-    <strong>Agentic AI-Powered Banking Knowledge Assistant</strong>
-  </p>
-  <p align="center">
-    Instant, grounded answers to banking queries — powered by RAG, Parent-Child Retrieval, and Llama-3.3-70b-versatile.
-  </p>
-  <p align="center">
-    <img src="https://img.shields.io/badge/python-3.10+-blue?logo=python&logoColor=white" alt="Python 3.10+">
-    <img src="https://img.shields.io/badge/React-Vite-61DAFB?logo=react&logoColor=white" alt="React + Vite">
-    <img src="https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white" alt="FastAPI">
-    <img src="https://img.shields.io/badge/LangChain-0.3-orange?logo=langchain&logoColor=white" alt="LangChain">
-    <img src="https://img.shields.io/badge/Qdrant-Embedded-7B68EE?logo=qdrant&logoColor=white" alt="Qdrant">
-    <img src="https://img.shields.io/badge/Llama--3.3--70b-API-FF6F00" alt="Llama-3.3-70b">
-    <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
-  </p>
-</p>
+# FinDecode: Agentic AI-Powered Banking Knowledge Assistant
 
----
-
-## 📋 Table of Contents
-
-- [About the Project](#-about-the-project)
-- [Problem Statement](#-problem-statement)
-- [Proposed Solution](#-proposed-solution)
-- [Tech Stack](#-tech-stack)
-- [High-Level Architecture](#-high-level-architecture)
-- [Three-Workflow Architecture](#-three-workflow-architecture)
-- [Knowledge Ingestion Pipeline](#-knowledge-ingestion-pipeline)
-- [Runtime Query Workflow](#-runtime-query-workflow)
-- [Project Structure](#-project-structure)
-- [Getting Started](#-getting-started)
-- [Usage](#-usage)
-- [Scripts](#-scripts)
-- [License](#-license)
-
----
-
-## 🔍 About the Project
+## About the Project
 
 **FinDecode** is an Agentic AI-powered Banking Knowledge Assistant that answers customer queries using official banking documents through a **Retrieval-Augmented Generation (RAG)** pipeline. It also supports document-specific question answering by allowing users to upload **PDFs, DOCX, images, and text files**.
 
@@ -45,7 +8,7 @@ The system is designed for **multilingual, source-grounded, and cost-effective**
 
 ---
 
-## ❓ Problem Statement
+## Problem Statement
 
 Customers often struggle to understand banking regulations, service charges, account rules, KYC policies, loan documents, and official circulars because:
 
@@ -56,7 +19,7 @@ Customers often struggle to understand banking regulations, service charges, acc
 
 ---
 
-## 💡 Proposed Solution
+## Proposed Solution
 
 Build a **multilingual Agentic AI platform** using RAG that:
 
@@ -69,7 +32,7 @@ Build a **multilingual Agentic AI platform** using RAG that:
 
 ---
 
-## 🛠️ Tech Stack
+## Tech Stack
 
 | Component                  | Technology                          |
 | -------------------------- | ----------------------------------- |
@@ -86,9 +49,9 @@ Build a **multilingual Agentic AI platform** using RAG that:
 
 ---
 
-## 🏗️ High-Level Architecture
+## High-Level Architecture
 
-```
+```text
                               USER
                                 │
                                 ▼
@@ -138,7 +101,7 @@ Build a **multilingual Agentic AI platform** using RAG that:
 
 ---
 
-## 🤖 Three-Workflow Architecture
+## Three-Workflow Architecture
 
 FinDecode uses three distinct workflows that collaborate to process queries:
 
@@ -164,11 +127,11 @@ FinDecode uses three distinct workflows that collaborate to process queries:
 
 ---
 
-## 📥 Knowledge Ingestion Pipeline
+## Knowledge Ingestion Pipeline
 
 The knowledge ingestion pipeline prepares official bank documents for retrieval. **PyPDFLoader** is the primary loader for text-based PDFs. **PP-StructureV3** is used when a PDF is scanned, image-based, or requires advanced document-structure extraction such as tables and layout.
 
-```
+```text
 Official Bank Documents
          │
          ▼
@@ -198,11 +161,11 @@ Official Bank Documents
 
 ---
 
-## ⚡ Runtime Query Workflow
+## Runtime Query Workflow
 
 At runtime, the request is first classified using simple rule-based logic. The Retrieval Agent searches Qdrant and retrieves child chunks together with their parent context. The Response Agent generates the final grounded response.
 
-```
+```text
 User Query
      │
      ▼
@@ -244,9 +207,9 @@ Rule-Based Request Classification
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
-```
+```text
 FinDecode/
 │
 ├── frontend/                              # React + Vite frontend application
@@ -322,13 +285,14 @@ FinDecode/
 ├── config.py                              # Central configuration (Pydantic Settings)
 ├── requirements.txt                       # Python dependencies
 ├── .env                                   # Environment variables (not committed)
+├── .env.example                           # Example environment variables template
 ├── .gitignore                             # Git ignore rules
 └── README.md                              # This file
 ```
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
@@ -372,8 +336,13 @@ FinDecode/
 
 4. **Configure environment variables**
 
-   Edit the `.env` file with your specific settings:
+   Copy the `.env.example` file to `.env` and configure your specific settings:
 
+   ```bash
+   cp .env.example .env
+   ```
+
+   Ensure you update the LLM API configuration inside `.env`:
    ```bash
    # Set your Llama API key and endpoint
    LLM_API_BASE_URL=https://api.groq.com/openai/v1
@@ -405,27 +374,25 @@ FinDecode/
 
 ---
 
-## 📖 Usage
+## Usage
 
 ### General Banking Queries
 
 Ask questions about banking regulations, service charges, account rules, KYC policies, or loan documents. The system searches its indexed knowledge base using parent-child retrieval and provides grounded answers with citations.
 
-### Document Upload & Q\&A
+### Document Upload & Q&A
 
 Upload your own **PDF, DOCX, image, or text** files and ask questions specifically about the uploaded content. The document is processed using the appropriate parser (PyPDFLoader or PP-StructureV3) and made available for retrieval.
 
 ### Example Queries
 
-```
-"What are the minimum balance requirements for SBI savings accounts?"
-"Explain the KYC verification process for HDFC Bank."
-"What are the penalty charges for premature FD withdrawal in ICICI Bank?"
-```
+- "What are the minimum balance requirements for SBI savings accounts?"
+- "Explain the KYC verification process for HDFC Bank."
+- "What are the penalty charges for premature FD withdrawal in ICICI Bank?"
 
 ---
 
-## 📜 Scripts
+## Scripts
 
 | Script                           | Description                                              |
 | -------------------------------- | -------------------------------------------------------- |
@@ -435,12 +402,6 @@ Upload your own **PDF, DOCX, image, or text** files and ask questions specifical
 
 ---
 
-## 📄 License
+## License
 
-This project is licensed under the **MIT License**. See the `LICENSE` file for details.
-
----
-
-<p align="center">
-  Built with ❤️ by the FinDecode Team
-</p>
+This project is licensed under the **MIT License**.

@@ -1,114 +1,141 @@
 # =============================================================================
 # FinDecode - PDF Loader
 # =============================================================================
-# This module handles text extraction from PDF documents. It serves as
-# the primary loader for text-based (non-scanned) PDFs using LangChain's
-# PyPDFLoader.
+# This module handles text extraction from PDF documents using LangChain's
+# PyPDFLoader.  It is the primary loader for text-based (non-scanned) PDFs.
 #
-# Extraction Strategy:
-#   FinDecode uses a two-tier extraction approach:
+# What this module does:
+#   1. Takes a PDF file path and the parent folder name.
+#   2. Loads every page using PyPDFLoader (page-by-page extraction).
+#   3. Attaches FinDecode metadata to each page (institution, bank,
+#      source_type, document_name, page, file_type).
+#   4. Returns a list of LangChain Document objects ready for chunking.
 #
-#   Tier 1 — PyPDFLoader (this module)
-#     - Used for standard, text-based PDFs with a selectable text layer.
-#     - Fast and reliable for well-formatted digital documents.
-#     - Returns extracted text with per-page metadata.
-#
-#   Tier 2 — PP-StructureV3 (structure_parser.py)
-#     - Fallback for scanned PDFs, image-based documents, or complex
-#       layouts (tables, multi-column) where PyPDFLoader fails.
-#     - Uses PaddleOCR for OCR and layout analysis.
-#
-# The load_document() dispatcher function determines which tier to use
-# based on file type and extraction quality.
-#
-# Supported File Types:
-#   - .pdf  (primary — via PyPDFLoader, fallback to PP-StructureV3)
-#   - .docx (via python-docx)
-#   - .png, .jpg, .jpeg (via PP-StructureV3 in structure_parser.py)
-#   - .txt  (direct read)
+# What this module does NOT do (deferred to later phases):
+#   - PP-StructureV3 fallback for scanned/complex PDFs
+#   - DOCX or image loading
 #
 # Dependencies:
 #   - langchain_community.document_loaders : PyPDFLoader
-#   - python-docx                          : DOCX file extraction
-#   - backend.ingestion.structure_parser   : PP-StructureV3 fallback
+#   - backend.ingestion.metadata           : generate_document_metadata
 # =============================================================================
 
+import logging
+from pathlib import Path
 
-# ---------------------------------------------------------------------------
-# TODO: Implement PDF text extraction using PyPDFLoader
-# ---------------------------------------------------------------------------
-# def load_pdf(file_path: str) -> list[dict]:
-#     """
-#     Extract text from a text-based PDF file using PyPDFLoader.
-#
-#     Args:
-#         file_path: Absolute path to the PDF file.
-#
-#     Returns:
-#         A list of dictionaries, one per page, each containing:
-#             - "text" (str)    : Extracted text content of the page.
-#             - "page" (int)    : Page number (1-indexed).
-#             - "source" (str)  : Original file path.
-#     """
-#     pass
-# ---------------------------------------------------------------------------
+from langchain_community.document_loaders import PyPDFLoader
+from langchain_core.documents import Document
+
+from backend.ingestion.metadata import generate_document_metadata
+
+logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# TODO: Implement DOCX text extraction
-# ---------------------------------------------------------------------------
-# def load_docx(file_path: str) -> list[dict]:
-#     """
-#     Extract text from a DOCX file using python-docx.
-#
-#     Args:
-#         file_path: Path to the DOCX file.
-#
-#     Returns:
-#         A list of dictionaries with the extracted text content.
-#     """
-#     pass
-# ---------------------------------------------------------------------------
+def load_pdf(file_path: str | Path, folder_name: str) -> list[Document]:
+    """
+    Extract text from a PDF file, page by page, using PyPDFLoader.
+
+    Each page is returned as a LangChain Document with both the original
+    PyPDFLoader metadata and the FinDecode metadata merged together.
+
+    Args:
+        file_path   : Absolute or relative path to the PDF file.
+        folder_name : Name of the parent folder (e.g., "SBI", "axis bank").
+                      Used to derive institution and source_type.
+
+    Returns:
+        A list of LangChain Document objects, one per page, each containing:
+            - page_content (str) : The extracted text of the page.
+            - metadata (dict)    : Merged PyPDFLoader + FinDecode metadata.
+
+    Raises:
+        FileNotFoundError: If the PDF file does not exist.
+        Exception: Any error from PyPDFLoader is propagated with logging.
+
+    Example:
+        >>> docs = load_pdf("data/raw/SBI/SBI_charges.pdf", "SBI")
+        >>> docs[0].metadata["institution"]
+        'SBI'
+        >>> docs[0].metadata["page"]
+        0
+    """
+    file_path = Path(file_path)
+
+    # -------------------------------------------------------------------------
+    # Validate the file exists before attempting to load
+    # -------------------------------------------------------------------------
+    if not file_path.exists():
+        raise FileNotFoundError(f"PDF file not found: {file_path}")
+
+    logger.info("Loading PDF: %s", file_path.name)
+
+    # -------------------------------------------------------------------------
+    # Use PyPDFLoader to extract text page-by-page
+    # -------------------------------------------------------------------------
+    loader = PyPDFLoader(str(file_path))
+    raw_pages: list[Document] = loader.load()
+
+    # -------------------------------------------------------------------------
+    # Enrich each page with FinDecode metadata
+    # -------------------------------------------------------------------------
+    documents: list[Document] = []
+
+    for page_doc in raw_pages:
+        # PyPDFLoader provides {"source": "...", "page": N} in metadata
+        page_number = page_doc.metadata.get("page", 0)
+
+        # Generate the full FinDecode metadata for this page
+        findecode_metadata = generate_document_metadata(
+            file_path=file_path,
+            folder_name=folder_name,
+            page=page_number,
+        )
+
+        # Merge: FinDecode metadata takes priority over PyPDFLoader defaults
+        merged_metadata = {**page_doc.metadata, **findecode_metadata}
+
+        # Create a new Document with the merged metadata
+        enriched_doc = Document(
+            page_content=page_doc.page_content,
+            metadata=merged_metadata,
+        )
+        documents.append(enriched_doc)
+
+    logger.info(
+        "Loaded %d pages from %s (institution=%s)",
+        len(documents),
+        file_path.name,
+        documents[0].metadata.get("institution", "UNKNOWN") if documents else "N/A",
+    )
+
+    return documents
 
 
-# ---------------------------------------------------------------------------
-# TODO: Implement plain text file loading
-# ---------------------------------------------------------------------------
-# def load_text(file_path: str) -> list[dict]:
-#     """
-#     Read and return the content of a plain text (.txt) file.
-#
-#     Args:
-#         file_path: Path to the text file.
-#
-#     Returns:
-#         A list with a single dictionary containing the file text.
-#     """
-#     pass
-# ---------------------------------------------------------------------------
+def discover_pdfs(folder_path: str | Path) -> list[Path]:
+    """
+    Discover all PDF files in a given folder recursively.
 
+    Args:
+        folder_path: Path to the folder to scan for PDFs.
 
-# ---------------------------------------------------------------------------
-# TODO: Implement universal document loader dispatcher
-# ---------------------------------------------------------------------------
-# def load_document(file_path: str) -> list[dict]:
-#     """
-#     Dispatch to the appropriate loader based on file extension.
-#
-#     Routing logic:
-#         .pdf  → load_pdf() → if empty text, fallback to structure_parser
-#         .docx → load_docx()
-#         .txt  → load_text()
-#         .png, .jpg, .jpeg → structure_parser.extract_text_from_image()
-#
-#     Args:
-#         file_path: Path to the document file.
-#
-#     Returns:
-#         A list of dictionaries with extracted text and metadata.
-#
-#     Raises:
-#         ValueError: If the file type is not supported.
-#     """
-#     pass
-# ---------------------------------------------------------------------------
+    Returns:
+        A sorted list of Path objects for every .pdf file found.
+
+    Raises:
+        FileNotFoundError: If the folder does not exist.
+    """
+    folder_path = Path(folder_path)
+
+    if not folder_path.is_dir():
+        raise FileNotFoundError(f"Folder not found: {folder_path}")
+
+    # Collect all .pdf files recursively (case-insensitive on Windows)
+    pdf_files = sorted(folder_path.rglob("*.pdf"))
+
+    logger.info(
+        "Discovered %d PDF files in %s",
+        len(pdf_files),
+        folder_path.name,
+    )
+
+    return pdf_files

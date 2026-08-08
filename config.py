@@ -13,6 +13,37 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# ---------------------------------------------------------------------------
+# Folder-Name → Short-Code Mapping
+# ---------------------------------------------------------------------------
+# The actual folder names in data/raw/ do not always match the short
+# institution code we want in metadata.  This dictionary maps each
+# lowercase folder name to its canonical short code.
+#
+# Any folder NOT listed here will have its name uppercased as-is.
+# ---------------------------------------------------------------------------
+FOLDER_TO_INSTITUTION: dict[str, str] = {
+    "sbi": "SBI",
+    "hdfc": "HDFC",
+    "icici": "ICICI",
+    "axis bank": "AXIS",
+    "kotak_mahindra": "KOTAK",
+    "bob_reduced": "BOB",
+    "canara_bank": "CANARA",
+    "union bank of india": "UNION",
+    "indian bank": "INDIAN_BANK",
+    "rbi": "RBI",
+}
+
+# ---------------------------------------------------------------------------
+# Regulator Sources
+# ---------------------------------------------------------------------------
+# Institutions listed here are classified with source_type = "regulator"
+# instead of "bank".  RBI is a regulatory body, not a bank.
+# ---------------------------------------------------------------------------
+REGULATOR_SOURCES: set[str] = set()
+
+
 class Settings(BaseSettings):
     """
     Application settings loaded from environment variables and .env file.
@@ -42,8 +73,21 @@ class Settings(BaseSettings):
     # document chunks and queries into vector representations.
     # -------------------------------------------------------------------------
     EMBEDDING_MODEL_NAME: str = "BAAI/bge-m3"
-    EMBEDDING_DEVICE: str = "cpu"
+    EMBEDDING_DEVICE: str = "cuda"
     EMBEDDING_CACHE_DIR: str = "./models/embeddings"
+    EMBEDDING_BATCH_SIZE: int = 16
+
+    # -------------------------------------------------------------------------
+    # Parent-Child Chunking Configuration
+    # -------------------------------------------------------------------------
+    # Parent chunks are larger, providing broader document context.
+    # Child chunks are smaller, providing precise retrieval granularity.
+    # Children are generated FROM their corresponding parent's text.
+    # -------------------------------------------------------------------------
+    PARENT_CHUNK_SIZE: int = 2000
+    PARENT_CHUNK_OVERLAP: int = 200
+    CHILD_CHUNK_SIZE: int = 500
+    CHILD_CHUNK_OVERLAP: int = 50
 
     # -------------------------------------------------------------------------
     # Qdrant Vector Database Configuration
@@ -55,6 +99,25 @@ class Settings(BaseSettings):
     QDRANT_PATH: str = "./qdrant_db"
     QDRANT_BANK_COLLECTION: str = "bank_knowledge"
     QDRANT_UPLOADED_COLLECTION: str = "uploaded_documents"
+    QDRANT_BATCH_SIZE: int = 64
+
+    # -------------------------------------------------------------------------
+    # Retrieval Configuration
+    # -------------------------------------------------------------------------
+    # Controls the default retrieval behaviour used by the RAG pipeline.
+    # RETRIEVAL_SCORE_THRESHOLD: results below this cosine similarity score
+    # are discarded. Set to 0.0 to return all results.
+    # -------------------------------------------------------------------------
+    RETRIEVAL_TOP_K: int = 5
+    RETRIEVAL_SCORE_THRESHOLD: float = 0.0
+
+    # -------------------------------------------------------------------------
+    # Raw Data Directory
+    # -------------------------------------------------------------------------
+    # Path to the directory containing the raw source documents organised
+    # into sub-folders by institution (e.g. data/raw/SBI/, data/raw/RBI/).
+    # -------------------------------------------------------------------------
+    RAW_DATA_DIR: str = "./data/raw"
 
     # -------------------------------------------------------------------------
     # File Upload Configuration
