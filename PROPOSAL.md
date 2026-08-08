@@ -39,8 +39,8 @@ Build a multilingual Agentic AI platform using RAG that indexes official documen
 | **Version Control** | Git + GitHub |
 
 ## 6. Milestones to hackathon day
-- [ ] Finalize the project setup and development plan
-- [ ] Complete the core backend and AI functionality
+- [x] Finalize the project setup and development plan
+- [x] Complete the core backend and AI functionality
 - [ ] Complete the frontend and user interface
 - [ ] Integrate all major components
 - [ ] Test the complete system with real use cases
