@@ -1,0 +1,40 @@
+[project]
+name = "findecode"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "fastapi==0.115.12",
+    "langchain==0.3.25",
+    "langchain-community==0.3.24",
+    "langchain-core==0.3.59",
+    "langchain-text-splitters==0.3.8",
+    "openai==1.82.0",
+    "paddleocr==2.9.1",
+    "paddlepaddle==3.0.0",
+    "pillow==11.2.1",
+    "pydantic==2.11.4",
+    "pydantic-settings==2.9.1",
+    "pypdf==5.6.0",
+    "python-docx==1.1.2",
+    "python-dotenv==1.1.0",
+    "python-multipart==0.0.20",
+    "qdrant-client==1.14.2",
+    "sentence-transformers==4.1.0",
+    "torch==2.6.0",
+    "uvicorn[standard]==0.34.3",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu124" }
+
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true
+
+[tool.uv]
+environments = [
+    "sys_platform == 'win32'"
+]

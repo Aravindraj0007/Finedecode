@@ -1,0 +1,122 @@
+# =============================================================================
+# FinDecode - Requirements
+# =============================================================================
+# All Python dependencies required to run the FinDecode Banking Knowledge
+# Assistant. Dependencies are grouped by their role in the system.
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# Backend Framework
+# -----------------------------------------------------------------------------
+# FastAPI   : High-performance async web framework for the REST API.
+# Uvicorn   : ASGI server to run the FastAPI application.
+# -----------------------------------------------------------------------------
+fastapi==0.115.12
+uvicorn[standard]==0.34.3
+
+
+# -----------------------------------------------------------------------------
+# LLM Orchestration (LangChain)
+# -----------------------------------------------------------------------------
+# LangChain          : Core framework for building LLM-powered applications.
+# LangChain-Community: Community-maintained integrations (PyPDFLoader, etc.).
+#
+# Note: LangGraph is NOT used. FinDecode uses a rule-based request classifier
+# for routing instead of a LangGraph Supervisor Agent.
+# -----------------------------------------------------------------------------
+langchain==0.3.25
+langchain-community==0.3.24
+langchain-core==0.3.59
+
+
+# -----------------------------------------------------------------------------
+# Document Loading
+# -----------------------------------------------------------------------------
+# PyPDF       : Extract text from text-based PDF files (used by PyPDFLoader).
+# python-docx : Extract text from DOCX files for uploaded document support.
+# Pillow      : Image handling for document processing and OCR.
+# -----------------------------------------------------------------------------
+pypdf==5.6.0
+python-docx==1.1.2
+Pillow==11.2.1
+
+
+# -----------------------------------------------------------------------------
+# OCR & Document Structure Extraction (PP-StructureV3)
+# -----------------------------------------------------------------------------
+# PaddleOCR    : PaddleOCR toolkit including PP-StructureV3 for advanced
+#                document structure analysis (layout detection, table
+#                recognition, and OCR for scanned/image-based documents).
+# PaddlePaddle : Deep learning framework required by PaddleOCR.
+#
+# Note: PP-StructureV3 replaces EasyOCR from v1. It provides superior
+# layout analysis, table extraction, and multi-language OCR support.
+# -----------------------------------------------------------------------------
+paddleocr==2.9.1
+paddlepaddle==3.0.0
+
+
+# -----------------------------------------------------------------------------
+# Text Splitting / Chunking
+# -----------------------------------------------------------------------------
+# LangChain Text Splitters : Provides RecursiveCharacterTextSplitter used
+#                            for creating the parent-child chunk hierarchy.
+# -----------------------------------------------------------------------------
+langchain-text-splitters==0.3.8
+
+
+# -----------------------------------------------------------------------------
+# Embeddings
+# -----------------------------------------------------------------------------
+# Sentence-Transformers : Load and run the BAAI/bge-m3 embedding model
+#                         for generating dense vector representations.
+# PyTorch               : Deep learning backend required by
+#                         sentence-transformers for model inference.
+# -----------------------------------------------------------------------------
+sentence-transformers==4.1.0
+torch==2.7.1
+
+
+# -----------------------------------------------------------------------------
+# Vector Database
+# -----------------------------------------------------------------------------
+# Qdrant Client : Python client for Qdrant vector database. Runs in
+#                 embedded (local) mode — no separate server needed.
+# -----------------------------------------------------------------------------
+qdrant-client==1.14.2
+
+
+# -----------------------------------------------------------------------------
+# LLM Client
+# -----------------------------------------------------------------------------
+# OpenAI SDK : Used to communicate with Llama-3.3-70b-versatile via an
+#              OpenAI-compatible API endpoint (e.g., Groq, Together AI).
+#
+# Note: The LLM is accessed via an API — no local model hosting required.
+# The 70B model is too large for most local setups, so API access is
+# the recommended approach.
+# -----------------------------------------------------------------------------
+openai==1.82.0
+
+
+# -----------------------------------------------------------------------------
+# File Upload Handling
+# -----------------------------------------------------------------------------
+# python-multipart : Required by FastAPI to parse multipart/form-data
+#                    file uploads from the React frontend.
+# -----------------------------------------------------------------------------
+python-multipart==0.0.20
+
+
+# -----------------------------------------------------------------------------
+# Configuration & Validation
+# -----------------------------------------------------------------------------
+# python-dotenv     : Load environment variables from .env file.
+# Pydantic          : Data validation and serialization for API models.
+# Pydantic-Settings : Settings management powered by Pydantic, reads
+#                     from .env and environment variables automatically.
+# -----------------------------------------------------------------------------
+python-dotenv==1.1.0
+pydantic==2.11.4
+pydantic-settings==2.9.1

@@ -1,0 +1,2 @@
+# This directory caches downloaded BAAI/bge-m3 embedding model weights.
+# Model weights are downloaded automatically at runtime on first use.
