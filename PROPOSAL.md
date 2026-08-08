@@ -17,7 +17,7 @@
 Bank customers opening a new account or credit card - like Priya, opening her first savings account on her phone between classes - are handed a legal document they are expected to read, understand, and agree to within minutes, often for the first time. Buried in that document are the clauses that matter most: maintenance fees, overdraft charges, early closure penalties, and rate triggers.
 
 ## 2. Who it helps
-_The specific people or community that benefits, and how you'll reach them._
+Priya is 20, opening her first savings account online during a break between classes.
 
 ## 3. Proposed solution
 _Your approach in a few sentences — what you'll build and how it addresses the problem._
