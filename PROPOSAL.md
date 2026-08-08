@@ -7,7 +7,11 @@
 - **Team name:** Team Glitch
 - **Team code:** TEAM-071
 - **Track:** AI for Strong Institutions
-- **Members:** Aravindraj M (@[Aravindraj0007](https://github.com/Aravindraj0007)), Karthick N (@[Karthick-564](https://github.com/Karthick-564)), Kishore Muthupalani (@[Kishore-mp45](https://github.com/Kishore-mp45)), Santhiya Joe Harson J (@[joeharson](https://github.com/joeharson))
+- **Members:**
+  - Aravindraj M (@[Aravindraj0007](https://github.com/Aravindraj0007))
+  - Karthick N (@[Karthick-564](https://github.com/Karthick-564))
+  - Kishore Muthupalani (@[Kishore-mp45](https://github.com/Kishore-mp45))
+  - Santhiya Joe Harson J (@[joeharson](https://github.com/joeharson))
 
 ## 1. Problem
 Bank customers opening a new account or credit card - like Priya, opening her first savings account on her phone between classes - are handed a legal document they are expected to read, understand, and agree to within minutes, often for the first time. Buried in that document are the clauses that matter most: maintenance fees, overdraft charges, early closure penalties, and rate triggers.
