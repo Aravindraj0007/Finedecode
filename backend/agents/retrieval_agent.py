@@ -42,9 +42,12 @@
 
 
 # ---------------------------------------------------------------------------
-# TODO: Implement the Retrieval Agent function
-# ---------------------------------------------------------------------------
-# def run_retrieval(
+def run_retrieval(
+    query: str,
+    collection_name: str = "bank_knowledge",
+    top_k: int = 5,
+    filters: dict | None = None,
+) -> dict:
 #     query: str,
 #     collection_name: str = "bank_knowledge",
 #     top_k: int = 5,
@@ -74,5 +77,14 @@
 #             - "sources" (list)      : List of source metadata for citations.
 #             - "chunks_found" (int)  : Number of relevant chunks found.
 #     """
-#     pass
-# ---------------------------------------------------------------------------
+    """Run the existing RAG retrieval modules without changing their internals."""
+    from backend.rag.context_builder import build_context_from_retrieve
+    from backend.rag.retriever import retrieve
+
+    retrieval_results = retrieve(
+        query=query,
+        collection_name=collection_name,
+        top_k=top_k,
+        **(filters or {}),
+    )
+    return build_context_from_retrieve(retrieval_results)

@@ -21,6 +21,7 @@ dependencies = [
     "python-dotenv==1.1.0",
     "python-multipart==0.0.20",
     "qdrant-client==1.14.2",
+    "sarvamai>=0.1.30",
     "sentence-transformers==4.1.0",
     "torch==2.6.0",
     "uvicorn[standard]==0.34.3",

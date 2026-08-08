@@ -29,13 +29,43 @@
 #   - backend.agents.response_agent      : LLM-powered answer generation
 # =============================================================================
 
-from fastapi import APIRouter
+import base64
+import binascii
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field, model_validator
+
+from backend.services.sarvam_language import (
+    LANGUAGE_PROMPT,
+    LanguageDetectionError,
+    SarvamLanguageError,
+    localize_answer,
+    prepare_text_input,
+    prepare_voice_input,
+    text_to_speech,
+)
 
 
 # ---------------------------------------------------------------------------
 # Create the router instance for chat-related endpoints.
 # ---------------------------------------------------------------------------
 router = APIRouter()
+
+
+class ChatQueryRequest(BaseModel):
+    """Text or base64 audio input; audio responses are optional."""
+
+    query: str | None = Field(default=None, max_length=10_000)
+    audio_base64: str | None = None
+    audio_filename: str = "audio.wav"
+    session_id: str | None = None
+    include_audio_response: bool = False
+
+    @model_validator(mode="after")
+    def has_one_input(self):
+        if bool(self.query and self.query.strip()) == bool(self.audio_base64):
+            raise ValueError("Provide exactly one of query or audio_base64.")
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -53,7 +83,7 @@ router = APIRouter()
 #   - query_type (str)  : "query_only" or "query_with_document".
 # ---------------------------------------------------------------------------
 @router.post("/query")
-async def chat_query():
+async def chat_query(request: ChatQueryRequest):
     """
     Handle a user chat query through the RAG pipeline.
 
@@ -64,9 +94,48 @@ async def chat_query():
 
     TODO: Implement the full query processing pipeline.
     """
-    # TODO: Parse request body (query, session_id)
-    # TODO: Pass to rule-based request classifier
-    # TODO: Route to appropriate Retrieval Agent pipeline
-    # TODO: Generate response via Response Agent
-    # TODO: Return structured response with answer and citations
-    pass
+    try:
+        if request.audio_base64:
+            try:
+                audio_bytes = base64.b64decode(request.audio_base64, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise HTTPException(status_code=422, detail="audio_base64 must be valid base64 audio.") from exc
+            prepared = prepare_voice_input(audio_bytes, request.audio_filename)
+        else:
+            prepared = prepare_text_input(request.query or "")
+
+        # This is deliberately thin orchestration around the existing RAG code.
+        from backend.agents.retrieval_agent import run_retrieval
+        from backend.agents.response_agent import run_response
+        from backend.routing.request_classifier import classify_request
+
+        routing = classify_request(query=prepared.english_text)
+        context = run_retrieval(prepared.english_text, collection_name=routing["collection"])
+        response = run_response(
+            query=prepared.english_text,
+            context=context,
+            query_type=routing["request_type"],
+        )
+        answer = localize_answer(response["answer"], prepared.original_language)
+        result = {
+            "answer": answer,
+            "citations": response["citations"],
+            "model": response["model"],
+            "language": prepared.original_language,
+            "query_type": routing["request_type"],
+        }
+        if request.include_audio_response:
+            result["audio_base64"] = base64.b64encode(
+                text_to_speech(answer, prepared.original_language)
+            ).decode("ascii")
+            result["audio_content_type"] = "audio/wav"
+        return result
+    except LanguageDetectionError:
+        return {"answer": LANGUAGE_PROMPT, "needs_language_selection": True}
+    except SarvamLanguageError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        # Do not disguise retrieval/LLM failures as translation failures.
+        raise HTTPException(status_code=503, detail=f"RAG pipeline failed: {exc}") from exc

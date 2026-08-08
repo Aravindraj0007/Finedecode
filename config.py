@@ -63,8 +63,14 @@ class Settings(BaseSettings):
     LLM_API_BASE_URL: str = "https://api.groq.com/openai/v1"
     LLM_API_KEY: str = "your_groq_api_key_here"
     LLM_MODEL_NAME: str = "llama-3.3-70b-versatile"
-    LLM_TEMPERATURE: float = 0.3
-    LLM_MAX_TOKENS: int = 2048
+    LLM_TEMPERATURE: float = 0.1
+    LLM_MAX_TOKENS: int = 500
+
+    # -------------------------------------------------------------------------
+    # Sarvam AI Configuration (translation, speech-to-text, text-to-speech)
+    # -------------------------------------------------------------------------
+    # Leave unset in source control.  Provide this value in the local .env file.
+    SARVAM_API_KEY: str = ""
 
     # -------------------------------------------------------------------------
     # Embedding Model Configuration (BAAI/bge-m3)

@@ -95,13 +95,29 @@ def classify_request(query: str = None, file=None) -> dict:
             "processing_path": "document_specific_retrieval"
         }
     """
-    # TODO: Implement the classification logic
-    # Step 1: Validate that at least a query or file is provided
-    # Step 2: Detect file type from filename extension (if file exists)
-    # Step 3: Validate file type against SUPPORTED_FILE_EXTENSIONS
-    # Step 4: Determine routing path based on presence of file
-    # Step 5: Return the classification result dictionary
-    pass
+    cleaned_query = (query or "").strip()
+    if not cleaned_query and file is None:
+        raise ValueError("Provide a query or an uploaded document.")
+
+    if file is None:
+        return {
+            "request_type": QUERY_ONLY,
+            "query": cleaned_query,
+            "has_file": False,
+            "file_type": None,
+            "collection": "bank_knowledge",
+            "processing_path": "bank_knowledge_retrieval",
+        }
+
+    file_type = detect_file_type(getattr(file, "filename", ""))
+    return {
+        "request_type": QUERY_WITH_DOCUMENT,
+        "query": cleaned_query,
+        "has_file": True,
+        "file_type": file_type,
+        "collection": "uploaded_documents",
+        "processing_path": "document_specific_retrieval",
+    }
 
 
 def detect_file_type(filename: str) -> str:
@@ -117,9 +133,10 @@ def detect_file_type(filename: str) -> str:
     Raises:
         ValueError: If the file extension is not in SUPPORTED_FILE_EXTENSIONS.
     """
-    # TODO: Implement file type detection
-    # Step 1: Extract the extension from the filename
-    # Step 2: Convert to lowercase for consistency
-    # Step 3: Validate against SUPPORTED_FILE_EXTENSIONS
-    # Step 4: Return the extension or raise ValueError
-    pass
+    from pathlib import Path
+
+    extension = Path(filename or "").suffix.lower()
+    if extension not in SUPPORTED_FILE_EXTENSIONS:
+        supported = ", ".join(sorted(SUPPORTED_FILE_EXTENSIONS))
+        raise ValueError(f"Unsupported file type. Supported types: {supported}.")
+    return extension

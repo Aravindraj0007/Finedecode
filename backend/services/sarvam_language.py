@@ -1,0 +1,227 @@
+"""Sarvam AI language and speech adapter for FinDecode.
+
+The RAG pipeline always receives English.  This module normalizes supported
+English, Hindi, and Tamil user input to English and restores the answer to the
+user's language afterwards.  It deliberately has no RAG dependencies.
+"""
+
+from __future__ import annotations
+
+import base64
+import logging
+import re
+from dataclasses import dataclass
+from io import BytesIO
+from threading import Lock
+from typing import Any
+
+from config import settings
+
+logger = logging.getLogger(__name__)
+
+ENGLISH = "en-IN"
+HINDI = "hi-IN"
+TAMIL = "ta-IN"
+SUPPORTED_LANGUAGES = {ENGLISH, HINDI, TAMIL}
+LANGUAGE_NAMES = {ENGLISH: "English", HINDI: "Hindi", TAMIL: "Tamil"}
+LANGUAGE_PROMPT = "Which language would you like to continue in — English, Tamil, or Hindi?"
+MAYURA_MAX_CHARS = 1_000
+MIN_VOICE_LANGUAGE_CONFIDENCE = 0.70
+
+_TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
+_HINDI_RE = re.compile(r"[\u0900-\u097F]")
+_LATIN_RE = re.compile(r"[A-Za-z]")
+_client: Any | None = None
+_client_lock = Lock()
+_logged_response_types: set[str] = set()
+
+
+class SarvamLanguageError(RuntimeError):
+    """A Sarvam request could not be completed safely."""
+
+
+class LanguageDetectionError(SarvamLanguageError):
+    """The source language was absent, unsupported, or ambiguous."""
+
+
+@dataclass(frozen=True)
+class PreparedInput:
+    english_text: str
+    original_language: str
+    original_text: str | None = None
+
+
+def _get_client() -> Any:
+    """Return the one shared SDK client, creating it only when needed."""
+    global _client
+    if _client is None:
+        with _client_lock:
+            if _client is None:
+                if not settings.SARVAM_API_KEY.strip():
+                    raise SarvamLanguageError(
+                        "Sarvam AI is not configured. Set SARVAM_API_KEY in the local .env file."
+                    )
+                from sarvamai import SarvamAI
+
+                _client = SarvamAI(api_subscription_key=settings.SARVAM_API_KEY)
+    return _client
+
+
+def _log_response_shape_once(operation: str, response: Any) -> None:
+    """Record SDK response fields once, without logging user content or secrets."""
+    if operation in _logged_response_types:
+        return
+    _logged_response_types.add(operation)
+    fields = sorted(getattr(response, "model_fields", {}).keys())
+    if not fields:
+        fields = sorted(vars(response).keys()) if hasattr(response, "__dict__") else []
+    logger.info("Sarvam %s response type=%s fields=%s", operation, type(response).__name__, fields)
+
+
+def detect_text_language(text: str) -> str:
+    """Detect only clearly single-script English, Hindi, or Tamil input.
+
+    Mixed-script or script-free input is intentionally considered ambiguous;
+    callers must ask the user instead of guessing.
+    """
+    if not text or not text.strip():
+        raise LanguageDetectionError(LANGUAGE_PROMPT)
+
+    detected = {
+        language
+        for language, pattern in ((TAMIL, _TAMIL_RE), (HINDI, _HINDI_RE), (ENGLISH, _LATIN_RE))
+        if pattern.search(text)
+    }
+    if len(detected) != 1:
+        raise LanguageDetectionError(LANGUAGE_PROMPT)
+    return detected.pop()
+
+
+def _validated_language(language_code: str | None) -> str:
+    if language_code not in SUPPORTED_LANGUAGES:
+        raise LanguageDetectionError(LANGUAGE_PROMPT)
+    return language_code
+
+
+def _translation_chunks(text: str) -> list[str]:
+    """Keep each Mayura request within its documented 1,000-character limit."""
+    if len(text) <= MAYURA_MAX_CHARS:
+        return [text]
+
+    chunks: list[str] = []
+    remainder = text.strip()
+    while remainder:
+        if len(remainder) <= MAYURA_MAX_CHARS:
+            chunks.append(remainder)
+            break
+        boundary = max(
+            remainder.rfind(mark, 0, MAYURA_MAX_CHARS + 1)
+            for mark in (". ", "? ", "! ", "।", "\n", " ")
+        )
+        boundary = boundary if boundary > 0 else MAYURA_MAX_CHARS
+        chunks.append(remainder[:boundary].strip())
+        remainder = remainder[boundary:].strip()
+    return chunks
+
+
+def translate_text(text: str, source_lang: str, target_lang: str) -> str:
+    """Translate text with Mayura v1 and return only the translated text."""
+    source_lang = _validated_language(source_lang)
+    target_lang = _validated_language(target_lang)
+    if source_lang == target_lang:
+        return text
+    try:
+        translations = []
+        for chunk in _translation_chunks(text):
+            response = _get_client().text.translate(
+                input=chunk,
+                source_language_code=source_lang,
+                target_language_code=target_lang,
+                model="mayura:v1",
+                mode="formal",
+            )
+            _log_response_shape_once("translation", response)
+            translated = getattr(response, "translated_text", None)
+            if not isinstance(translated, str) or not translated.strip():
+                raise ValueError("Sarvam returned no translated_text")
+            translations.append(translated.strip())
+        return "\n".join(translations)
+    except SarvamLanguageError:
+        raise
+    except Exception as exc:
+        logger.exception("Sarvam translation failed")
+        raise SarvamLanguageError("Translation failed. Please try again.") from exc
+
+
+def speech_to_text_translate(audio_bytes: bytes, filename: str = "audio.wav") -> dict[str, str]:
+    """Translate supported speech to English using Saaras v3 auto-detection."""
+    if not audio_bytes:
+        raise SarvamLanguageError("The uploaded audio is empty.")
+    try:
+        audio_file = BytesIO(audio_bytes)
+        audio_file.name = filename
+        response = _get_client().speech_to_text.transcribe(
+            file=audio_file,
+            model="saaras:v3",
+            mode="translate",
+            language_code="unknown",
+        )
+        _log_response_shape_once("speech_to_text", response)
+        transcript = getattr(response, "transcript", None)
+        language = _validated_language(getattr(response, "language_code", None))
+        confidence = getattr(response, "language_probability", None)
+        if isinstance(confidence, (int, float)) and confidence < MIN_VOICE_LANGUAGE_CONFIDENCE:
+            raise LanguageDetectionError(LANGUAGE_PROMPT)
+        if not isinstance(transcript, str) or not transcript.strip():
+            raise ValueError("Sarvam returned no transcript")
+        return {"text": transcript.strip(), "detected_language": language}
+    except LanguageDetectionError:
+        raise
+    except SarvamLanguageError:
+        raise
+    except Exception as exc:
+        logger.exception("Sarvam speech-to-text failed")
+        raise SarvamLanguageError("Speech recognition failed. Please try again.") from exc
+
+
+def text_to_speech(text: str, language_code: str, speaker: str = "shubh") -> bytes:
+    """Create WAV audio with Bulbul v3 and decode the SDK base64 payload."""
+    language_code = _validated_language(language_code)
+    try:
+        response = _get_client().text_to_speech.convert(
+            text=text,
+            language_code=language_code,
+            speaker=speaker,
+            model="bulbul:v3",
+            output_audio_codec="wav",
+        )
+        _log_response_shape_once("text_to_speech", response)
+        audios = getattr(response, "audios", None)
+        if not isinstance(audios, list) or not audios:
+            raise ValueError("Sarvam returned no audio")
+        first_audio = audios[0]
+        return first_audio if isinstance(first_audio, bytes) else base64.b64decode(first_audio)
+    except SarvamLanguageError:
+        raise
+    except Exception as exc:
+        logger.exception("Sarvam text-to-speech failed")
+        raise SarvamLanguageError("Speech generation failed. Please try again.") from exc
+
+
+def prepare_text_input(text: str) -> PreparedInput:
+    """Detect a text query and translate it to English when needed."""
+    source_language = detect_text_language(text)
+    english_text = text.strip() if source_language == ENGLISH else translate_text(text, source_language, ENGLISH)
+    return PreparedInput(english_text=english_text, original_language=source_language, original_text=text)
+
+
+def prepare_voice_input(audio_bytes: bytes, filename: str = "audio.wav") -> PreparedInput:
+    """Recognize voice and return its English representation for RAG."""
+    result = speech_to_text_translate(audio_bytes, filename)
+    return PreparedInput(english_text=result["text"], original_language=result["detected_language"])
+
+
+def localize_answer(answer: str, language_code: str) -> str:
+    """Return the English answer unchanged or translate it back to the source language."""
+    language_code = _validated_language(language_code)
+    return answer if language_code == ENGLISH else translate_text(answer, ENGLISH, language_code)
