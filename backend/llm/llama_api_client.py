@@ -52,6 +52,8 @@ def get_llm_client():
     return OpenAI(
         base_url=settings.LLM_API_BASE_URL,
         api_key=settings.LLM_API_KEY,
+        timeout=settings.LLM_TIMEOUT_SECONDS,
+        max_retries=0,
     )
 
 def get_async_llm_client():
@@ -67,6 +69,8 @@ def get_async_llm_client():
     return AsyncOpenAI(
         base_url=settings.LLM_API_BASE_URL,
         api_key=settings.LLM_API_KEY,
+        timeout=settings.LLM_TIMEOUT_SECONDS,
+        max_retries=0,
     )
 # ---------------------------------------------------------------------------
 

@@ -65,7 +65,7 @@ def get_qdrant_client() -> QdrantClient:
 
     logger.info("Initializing Qdrant client at path: %s", settings.QDRANT_PATH)
 
-    _client = QdrantClient(path=settings.QDRANT_PATH)
+    _client = QdrantClient(path=settings.QDRANT_PATH, timeout=settings.QDRANT_TIMEOUT_SECONDS)
 
     logger.info("Qdrant client initialized ✓")
     return _client

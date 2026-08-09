@@ -26,6 +26,18 @@ from pathlib import Path
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_core.documents import Document
 
+import re
+
+def clean_rupee_symbol(text: str) -> str:
+    if not text:
+        return text
+    # Fix PyPDFLoader font extraction artifacts for the Indian Rupee symbol
+    text = re.sub(r'\bA(?=\d)', '₹', text)    # 'A1000' -> '₹1000'
+    text = re.sub(r'`(?=\d)', '₹', text)      # '`25,000' -> '₹25,000'
+    text = re.sub(r'\?(?=\d)', '₹', text)     # '?125,000' -> '₹125,000'
+    text = re.sub(r'\ufffd(?=\d)', '₹', text) # Unicode replacement character
+    return text
+
 from backend.ingestion.metadata import generate_document_metadata
 
 logger = logging.getLogger(__name__)
@@ -94,9 +106,10 @@ def load_pdf(file_path: str | Path, folder_name: str) -> list[Document]:
         # Merge: FinDecode metadata takes priority over PyPDFLoader defaults
         merged_metadata = {**page_doc.metadata, **findecode_metadata}
 
-        # Create a new Document with the merged metadata
+        # Create a new Document with the merged metadata and cleaned text
+        cleaned_text = clean_rupee_symbol(page_doc.page_content)
         enriched_doc = Document(
-            page_content=page_doc.page_content,
+            page_content=cleaned_text,
             metadata=merged_metadata,
         )
         documents.append(enriched_doc)

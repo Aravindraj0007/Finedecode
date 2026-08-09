@@ -65,12 +65,16 @@ class Settings(BaseSettings):
     LLM_MODEL_NAME: str = "llama-3.3-70b-versatile"
     LLM_TEMPERATURE: float = 0.1
     LLM_MAX_TOKENS: int = 500
+    # Disable client retries below; this is a per-call deadline, not a whole
+    # pipeline deadline, so a slow provider cannot silently consume the request.
+    LLM_TIMEOUT_SECONDS: float = 35.0
 
     # -------------------------------------------------------------------------
     # Sarvam AI Configuration (translation, speech-to-text, text-to-speech)
     # -------------------------------------------------------------------------
     # Leave unset in source control.  Provide this value in the local .env file.
     SARVAM_API_KEY: str = ""
+    SARVAM_TIMEOUT_SECONDS: float = 30.0
 
     # -------------------------------------------------------------------------
     # Embedding Model Configuration (BAAI/bge-m3)
@@ -79,9 +83,16 @@ class Settings(BaseSettings):
     # document chunks and queries into vector representations.
     # -------------------------------------------------------------------------
     EMBEDDING_MODEL_NAME: str = "BAAI/bge-m3"
-    EMBEDDING_DEVICE: str = "cuda"
+    EMBEDDING_DEVICE: str = "cpu"
     EMBEDDING_CACHE_DIR: str = "./models/embeddings"
     EMBEDDING_BATCH_SIZE: int = 16
+
+    # Cross-encoder reranking runs after vector retrieval.  Keep a larger
+    # candidate set for Qdrant, then pass only the best evidence to the LLM.
+    RERANKER_MODEL_NAME: str = "BAAI/bge-reranker-v2-m3"
+    RERANKER_DEVICE: str = "cpu"
+    RERANKER_CACHE_DIR: str = "./models/embeddings"
+    RERANKER_BATCH_SIZE: int = 4
 
     # -------------------------------------------------------------------------
     # Parent-Child Chunking Configuration
@@ -114,8 +125,13 @@ class Settings(BaseSettings):
     # RETRIEVAL_SCORE_THRESHOLD: results below this cosine similarity score
     # are discarded. Set to 0.0 to return all results.
     # -------------------------------------------------------------------------
-    RETRIEVAL_TOP_K: int = 5
+    RETRIEVAL_INITIAL_TOP_K: int = 20
+    RETRIEVAL_TOP_N: int = 5
+    # RETRIEVAL_TOP_K is retained for scripts that still reference it.
+    RETRIEVAL_TOP_K: int = 20
     RETRIEVAL_SCORE_THRESHOLD: float = 0.0
+    QDRANT_TIMEOUT_SECONDS: float = 15.0
+    PIPELINE_TIMEOUT_SECONDS: float = 180.0
 
     # -------------------------------------------------------------------------
     # Raw Data Directory
@@ -143,6 +159,7 @@ class Settings(BaseSettings):
     APP_PORT: int = 8000
     APP_DEBUG: bool = True
     LOG_LEVEL: str = "INFO"
+    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     # -------------------------------------------------------------------------
     # Pydantic Settings Configuration

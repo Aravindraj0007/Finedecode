@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass
 from io import BytesIO
 from threading import Lock
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from typing import Any
 
 from config import settings
@@ -78,6 +79,19 @@ def _log_response_shape_once(operation: str, response: Any) -> None:
     logger.info("Sarvam %s response type=%s fields=%s", operation, type(response).__name__, fields)
 
 
+def _call_with_timeout(operation: str, request) -> Any:
+    """Bound an SDK call even when the SDK does not expose HTTP timeout options."""
+    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sarvam")
+    future = executor.submit(request)
+    try:
+        return future.result(timeout=settings.SARVAM_TIMEOUT_SECONDS)
+    except FuturesTimeoutError as exc:
+        future.cancel()
+        raise SarvamLanguageError(f"{operation} timed out. Please try again.") from exc
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+
 def detect_text_language(text: str) -> str:
     """Detect only clearly single-script English, Hindi, or Tamil input.
 
@@ -133,13 +147,9 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> str:
     try:
         translations = []
         for chunk in _translation_chunks(text):
-            response = _get_client().text.translate(
-                input=chunk,
-                source_language_code=source_lang,
-                target_language_code=target_lang,
-                model="mayura:v1",
-                mode="formal",
-            )
+            response = _call_with_timeout("Translation", lambda: _get_client().text.translate(
+                input=chunk, source_language_code=source_lang, target_language_code=target_lang,
+                model="mayura:v1", mode="formal"))
             _log_response_shape_once("translation", response)
             translated = getattr(response, "translated_text", None)
             if not isinstance(translated, str) or not translated.strip():
@@ -160,12 +170,8 @@ def speech_to_text_translate(audio_bytes: bytes, filename: str = "audio.wav") ->
     try:
         audio_file = BytesIO(audio_bytes)
         audio_file.name = filename
-        response = _get_client().speech_to_text.transcribe(
-            file=audio_file,
-            model="saaras:v3",
-            mode="translate",
-            language_code="unknown",
-        )
+        response = _call_with_timeout("Speech recognition", lambda: _get_client().speech_to_text.transcribe(
+            file=audio_file, model="saaras:v3", mode="translate", language_code="unknown"))
         _log_response_shape_once("speech_to_text", response)
         transcript = getattr(response, "transcript", None)
         language = _validated_language(getattr(response, "language_code", None))
@@ -188,13 +194,8 @@ def text_to_speech(text: str, language_code: str, speaker: str = "shubh") -> byt
     """Create WAV audio with Bulbul v3 and decode the SDK base64 payload."""
     language_code = _validated_language(language_code)
     try:
-        response = _get_client().text_to_speech.convert(
-            text=text,
-            language_code=language_code,
-            speaker=speaker,
-            model="bulbul:v3",
-            output_audio_codec="wav",
-        )
+        response = _call_with_timeout("Speech generation", lambda: _get_client().text_to_speech.convert(
+            text=text, language_code=language_code, speaker=speaker, model="bulbul:v3", output_audio_codec="wav"))
         _log_response_shape_once("text_to_speech", response)
         audios = getattr(response, "audios", None)
         if not isinstance(audios, list) or not audios:

@@ -1,36 +1,12 @@
-# =============================================================================
-# FinDecode - Chat API Router
-# =============================================================================
-# This module defines the API endpoints for handling user chat queries.
-# It supports two types of queries, routed by the rule-based classifier:
-#
-#   1. Query Only (General Banking)
-#      - The user submits a text query without any file attachment.
-#      - The rule-based classifier routes to bank_knowledge retrieval.
-#      - The Retrieval Agent searches the pre-indexed bank knowledge base
-#        using parent-child retrieval in Qdrant.
-#      - The Response Agent generates a grounded answer with citations
-#        using Llama-3.3-70b-versatile.
-#
-#   2. Query + Uploaded Document
-#      - The user submits a text query WITH a file attachment.
-#      - The rule-based classifier routes to document-specific retrieval.
-#      - The uploaded document is processed and its content is available
-#        for retrieval via the "uploaded_documents" Qdrant collection.
-#      - The Response Agent generates an answer based on the uploaded
-#        document's content.
-#
-# Endpoints:
-#   POST /api/chat/query  : Submit a query for RAG-powered response.
-#
-# Dependencies:
-#   - backend.routing.request_classifier : Rule-based request classification
-#   - backend.agents.retrieval_agent     : Parent-child retrieval
-#   - backend.agents.response_agent      : LLM-powered answer generation
-# =============================================================================
+"""Validated API entry point for FinDecode's cited chat pipeline."""
 
+from __future__ import annotations
+
+import asyncio
 import base64
 import binascii
+import logging
+import time
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
@@ -44,21 +20,21 @@ from backend.services.sarvam_language import (
     prepare_voice_input,
     text_to_speech,
 )
+from config import settings
 
-
-# ---------------------------------------------------------------------------
-# Create the router instance for chat-related endpoints.
-# ---------------------------------------------------------------------------
+logger = logging.getLogger(__name__)
 router = APIRouter()
+DEFAULT_DISCLAIMER = "These are the clauses we found, not a complete review."
 
 
 class ChatQueryRequest(BaseModel):
-    """Text or base64 audio input; audio responses are optional."""
+    """One text or voice query, optionally scoped to a previously uploaded PDF."""
 
     query: str | None = Field(default=None, max_length=10_000)
-    audio_base64: str | None = None
-    audio_filename: str = "audio.wav"
-    session_id: str | None = None
+    audio_base64: str | None = Field(default=None, max_length=20_000_000)
+    audio_filename: str = Field(default="audio.wav", max_length=255)
+    session_id: str | None = Field(default=None, max_length=128)
+    document_name: str | None = Field(default=None, max_length=255)
     include_audio_response: bool = False
 
     @model_validator(mode="after")
@@ -68,74 +44,101 @@ class ChatQueryRequest(BaseModel):
         return self
 
 
-# ---------------------------------------------------------------------------
-# POST /api/chat/query
-# ---------------------------------------------------------------------------
-# Accepts a user query (with optional file) and returns a grounded answer.
-#
-# Request Body:
-#   - query (str)       : The user's question in natural language.
-#   - session_id (str)  : Optional session identifier for context tracking.
-#
-# Response:
-#   - answer (str)      : The generated answer from Llama-3.3-70b-versatile.
-#   - sources (list)    : List of source document references / citations.
-#   - query_type (str)  : "query_only" or "query_with_document".
-# ---------------------------------------------------------------------------
-@router.post("/query")
-async def chat_query(request: ChatQueryRequest):
-    """
-    Handle a user chat query through the RAG pipeline.
+class Citation(BaseModel):
+    bank: str
+    institution: str
+    document_name: str
+    clause_text: str
+    page: int | str
 
-    Flow:
-        1. Rule-based classifier determines request type.
-        2. Retrieval Agent searches Qdrant (parent-child retrieval).
-        3. Response Agent generates a grounded answer via Llama-3.3-70b.
 
-    TODO: Implement the full query processing pipeline.
-    """
+class ChatQueryResponse(BaseModel):
+    answer: str
+    citations: list[Citation] = []
+    disclaimer: str = DEFAULT_DISCLAIMER
+    model: str | None = None
+    language: str | None = None
+    query_type: str | None = None
+    no_results: bool = False
+    warning: str | None = None
+    needs_language_selection: bool = False
+    audio_base64: str | None = None
+    audio_content_type: str | None = None
+
+
+def _run_pipeline(request: ChatQueryRequest) -> dict:
+    """Synchronous pipeline intentionally run in a worker thread by the route."""
+    started = time.perf_counter()
+    if request.audio_base64:
+        try:
+            audio_bytes = base64.b64decode(request.audio_base64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="audio_base64 must be valid base64 audio.") from exc
+        logger.info("[translation] transcribing voice input")
+        prepared = prepare_voice_input(audio_bytes, request.audio_filename)
+    else:
+        logger.info("[translation] preparing text input")
+        prepared = prepare_text_input(request.query or "")
+    logger.info("[translation] complete in %.2fs", time.perf_counter() - started)
+
+    from backend.agents.retrieval_agent import run_retrieval
+    from backend.agents.response_agent import run_response
+    from backend.routing.request_classifier import QUERY_WITH_DOCUMENT, classify_request
+
+    routing = classify_request(query=prepared.english_text)
+    filters = None
+    if request.document_name:
+        routing["request_type"] = QUERY_WITH_DOCUMENT
+        routing["collection"] = settings.QDRANT_UPLOADED_COLLECTION
+        filters = {"document_name": request.document_name}
+
+    retrieval_started = time.perf_counter()
+    logger.info("[retrieval] collection=%s", routing["collection"])
+    context = run_retrieval(prepared.english_text, collection_name=routing["collection"], filters=filters)
+    logger.info("[retrieval] complete in %.2fs", time.perf_counter() - retrieval_started)
+    generation_started = time.perf_counter()
+    logger.info("[generation] generating cited response")
+    response = run_response(query=prepared.english_text, context=context, query_type=routing["request_type"])
+    logger.info("[generation] complete in %.2fs", time.perf_counter() - generation_started)
+
+    logger.info("[translation] localizing answer language=%s", prepared.original_language)
+    answer = localize_answer(response["answer"], prepared.original_language)
+    logger.info("[chat] complete in %.2fs", time.perf_counter() - started)
+    result = {
+        "answer": answer,
+        "citations": response["citations"],
+        "disclaimer": response.get("disclaimer", DEFAULT_DISCLAIMER),
+        "model": response["model"],
+        "language": prepared.original_language,
+        "query_type": routing["request_type"],
+        "no_results": response.get("no_results", False),
+        "warning": response.get("warning"),
+    }
+    if request.include_audio_response:
+        logger.info("[translation] generating spoken response")
+        result["audio_base64"] = base64.b64encode(text_to_speech(answer, prepared.original_language)).decode("ascii")
+        result["audio_content_type"] = "audio/wav"
+    return result
+
+
+@router.post("/query", response_model=ChatQueryResponse)
+async def chat_query(request: ChatQueryRequest) -> ChatQueryResponse:
+    """Run translation, retrieval/reranking and answer generation with a deadline."""
     try:
-        if request.audio_base64:
-            try:
-                audio_bytes = base64.b64decode(request.audio_base64, validate=True)
-            except (binascii.Error, ValueError) as exc:
-                raise HTTPException(status_code=422, detail="audio_base64 must be valid base64 audio.") from exc
-            prepared = prepare_voice_input(audio_bytes, request.audio_filename)
-        else:
-            prepared = prepare_text_input(request.query or "")
-
-        # This is deliberately thin orchestration around the existing RAG code.
-        from backend.agents.retrieval_agent import run_retrieval
-        from backend.agents.response_agent import run_response
-        from backend.routing.request_classifier import classify_request
-
-        routing = classify_request(query=prepared.english_text)
-        context = run_retrieval(prepared.english_text, collection_name=routing["collection"])
-        response = run_response(
-            query=prepared.english_text,
-            context=context,
-            query_type=routing["request_type"],
+        result = await asyncio.wait_for(
+            asyncio.to_thread(_run_pipeline, request), timeout=settings.PIPELINE_TIMEOUT_SECONDS
         )
-        answer = localize_answer(response["answer"], prepared.original_language)
-        result = {
-            "answer": answer,
-            "citations": response["citations"],
-            "model": response["model"],
-            "language": prepared.original_language,
-            "query_type": routing["request_type"],
-        }
-        if request.include_audio_response:
-            result["audio_base64"] = base64.b64encode(
-                text_to_speech(answer, prepared.original_language)
-            ).decode("ascii")
-            result["audio_content_type"] = "audio/wav"
-        return result
+        return ChatQueryResponse.model_validate(result)
+    except asyncio.TimeoutError as exc:
+        logger.error("[chat] pipeline timed out after %ss", settings.PIPELINE_TIMEOUT_SECONDS)
+        raise HTTPException(status_code=504, detail="The request timed out. Please retry.") from exc
     except LanguageDetectionError:
-        return {"answer": LANGUAGE_PROMPT, "needs_language_selection": True}
+        return ChatQueryResponse(answer=LANGUAGE_PROMPT, needs_language_selection=True)
     except SarvamLanguageError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        logger.warning("[translation] Sarvam failure: %s", exc)
+        raise HTTPException(status_code=502, detail=f"Language service unavailable: {exc}") from exc
     except HTTPException:
         raise
     except Exception as exc:
-        # Do not disguise retrieval/LLM failures as translation failures.
-        raise HTTPException(status_code=503, detail=f"RAG pipeline failed: {exc}") from exc
+        logger.exception("[chat] pipeline failure")
+        raise HTTPException(status_code=503, detail="FinDecode could not complete the request. Please retry.") from exc

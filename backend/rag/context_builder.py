@@ -39,6 +39,7 @@
 # =============================================================================
 
 import logging
+import re
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,16 @@ logger = logging.getLogger(__name__)
 # Default maximum context character limit (~3,000 tokens @ 4 chars/token)
 DEFAULT_MAX_CHARS = 12_000
 
+
+
+def clean_rupee_symbol(text: str) -> str:
+    if not text:
+        return text
+    text = re.sub(r'\bA(?=\d)', '₹', text)
+    text = re.sub(r'`(?=\d)', '₹', text)
+    text = re.sub(r'\?(?=\d)', '₹', text)
+    text = re.sub(r'\ufffd(?=\d)', '₹', text)
+    return text
 
 # =============================================================================
 # PRIMARY CONTEXT BUILDER  (Phase 3 entry point)
@@ -147,8 +158,8 @@ def build_context(
             "page":              result.get("page", 0),
             "parent_id":         result.get("parent_id", ""),
             "child_id":          result.get("child_id", ""),
-            "parent_text":       result.get("parent_text", ""),
-            "child_text":        result.get("child_text", ""),
+            "parent_text":       clean_rupee_symbol(result.get("parent_text", "")),
+            "child_text":        clean_rupee_symbol(result.get("child_text", "")),
             "parent_child_valid": result.get("parent_child_valid", False),
         })
 
@@ -163,7 +174,7 @@ def build_context(
             "document_name":   parent.get("document_name", ""),
             "category":        parent.get("category", ""),
             "page":            parent.get("page", 0),
-            "parent_text":     parent.get("parent_text", ""),
+            "parent_text":     clean_rupee_symbol(parent.get("parent_text", "")),
             "best_child_score": parent.get("best_child_score", 0.0),
         })
 

@@ -66,8 +66,11 @@ app = FastAPI(
 # ---------------------------------------------------------------------------
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],          # TODO: Restrict in production
-    allow_credentials=True,
+    allow_origins=settings.CORS_ORIGINS,
+    # Vite selects the next open port (for example 5174) when 5173 is busy.
+    # Permit only loopback origins on arbitrary development ports.
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )

@@ -49,6 +49,7 @@ from typing import Optional
 from backend.ingestion.embedder import embed_query
 from backend.rag.metadata_filter import build_filter, build_multi_institution_filter
 from backend.rag.qdrant_manager import search_vectors
+from backend.rag.reranker import rerank_results
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -277,6 +278,7 @@ def restore_parent_context(retrieval_output: dict) -> dict:
         child_entry = {
             "rank":              rank,
             "score":             score,
+            "rerank_score":      result.get("rerank_score"),
             "institution":       institution,
             "source_type":       result.get("source_type", ""),
             "source":            result.get("source", ""),
@@ -308,7 +310,7 @@ def restore_parent_context(retrieval_output: dict) -> dict:
                 "category":        result.get("category", ""),
                 "page":            result.get("page", 0),
                 "parent_text":     parent_text,
-                "best_child_score": score,   # first child is highest-scored
+            "best_child_score": score,   # first child is highest-scored
             }
         # If already seen, update best_child_score if this child scores higher
         # (results arrive in descending score order, so this rarely fires)
@@ -341,7 +343,8 @@ def restore_parent_context(retrieval_output: dict) -> dict:
 
 def retrieve_with_parent_context(
     query: str,
-    top_k: int = 5,
+    top_k: Optional[int] = None,
+    top_n: Optional[int] = None,
     institution: Optional[str] = None,
     institutions: Optional[list[str]] = None,
     source_type: Optional[str] = None,
@@ -387,8 +390,12 @@ def retrieve_with_parent_context(
     # ------------------------------------------------------------------
     # Input Validation
     # ------------------------------------------------------------------
+    top_k = settings.RETRIEVAL_INITIAL_TOP_K if top_k is None else top_k
+    top_n = settings.RETRIEVAL_TOP_N if top_n is None else top_n
     if not isinstance(top_k, int) or top_k < 1:
         raise ValueError(f"top_k must be a positive integer, got: {top_k!r}")
+    if not isinstance(top_n, int) or top_n < 1:
+        raise ValueError(f"top_n must be a positive integer, got: {top_n!r}")
 
     query = query.strip() if query else ""
     if not query:
@@ -399,8 +406,8 @@ def retrieve_with_parent_context(
 
     collection = collection_name or settings.QDRANT_BANK_COLLECTION
     logger.info(
-        "[retrieve_with_parent_context] query=%r | top_k=%d | institution=%s",
-        query[:80], top_k, institution or institutions or "ALL",
+        "[retrieve_with_parent_context] query=%r | initial_top_k=%d | top_n=%d | institution=%s",
+        query[:80], top_k, top_n, institution or institutions or "ALL",
     )
 
     # ------------------------------------------------------------------
@@ -451,6 +458,12 @@ def retrieve_with_parent_context(
             len(raw_results), score_threshold,
         )
 
+    # Cross-encoder reranking compares the query against every Qdrant
+    # candidate before only the top evidence is restored into prompt context.
+    if raw_results:
+        logger.info("[retrieve_with_parent_context] Reranking %d candidates...", len(raw_results))
+        raw_results = rerank_results(query, raw_results, top_n=top_n)
+
     # ------------------------------------------------------------------
     # Handle No Results
     # ------------------------------------------------------------------
@@ -459,6 +472,7 @@ def retrieve_with_parent_context(
         return {
             "query":                     query,
             "top_k":                     top_k,
+            "top_n":                     top_n,
             "score_threshold":           score_threshold,
             "results":                   [],
             "unique_parents":            [],
@@ -478,6 +492,7 @@ def retrieve_with_parent_context(
         score   = raw["score"]
         flat_results.append({
             "score":         score,
+            "rerank_score":  raw.get("rerank_score"),
             "institution":   payload.get("institution", ""),
             "source_type":   payload.get("source_type", ""),
             "source":        payload.get("source", ""),
@@ -506,6 +521,7 @@ def retrieve_with_parent_context(
     return {
         "query":                     query,
         "top_k":                     top_k,
+        "top_n":                     top_n,
         "score_threshold":           score_threshold,
         # "results" = flat child dicts (backward-compatible with retriever.py API)
         "results":                   flat_results,

@@ -38,6 +38,8 @@
 import logging
 from typing import Optional
 
+from config import settings
+
 from backend.rag.parent_child_retriever import (
     RETRIEVAL_SCORE_THRESHOLD,
     retrieve_with_parent_context,
@@ -48,7 +50,8 @@ logger = logging.getLogger(__name__)
 
 def retrieve(
     query: str,
-    top_k: int = 5,
+    top_k: Optional[int] = None,
+    top_n: Optional[int] = None,
     institution: Optional[str] = None,
     institutions: Optional[list[str]] = None,
     source_type: Optional[str] = None,
@@ -110,13 +113,14 @@ def retrieve(
     logger.info(
         "[retrieve] query=%r | top_k=%d | institution=%s",
         query[:80],
-        top_k,
+        top_k or settings.RETRIEVAL_INITIAL_TOP_K,
         institution or institutions or "ALL",
     )
 
     return retrieve_with_parent_context(
         query=query,
         top_k=top_k,
+        top_n=top_n,
         institution=institution,
         institutions=institutions,
         source_type=source_type,

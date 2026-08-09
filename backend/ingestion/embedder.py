@@ -26,6 +26,7 @@
 # =============================================================================
 
 import logging
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -141,6 +142,9 @@ def get_embedding_model() -> SentenceTransformer:
         settings.EMBEDDING_MODEL_NAME,
         device=device,
         cache_folder=settings.EMBEDDING_CACHE_DIR,
+        # A configured local model directory must never trigger slow Hub
+        # metadata retries. Repository IDs retain the usual download behavior.
+        local_files_only=Path(settings.EMBEDDING_MODEL_NAME).is_dir(),
     )
 
     # -------------------------------------------------------------------------

@@ -43,7 +43,7 @@ def build_prompt(
                 {"role": "user", "content": "..."}
             ]
     """
-    from backend.llm.prompts import BANKING_ASSISTANT_PROMPT, DOCUMENT_QA_PROMPT, NO_CONTEXT_PROMPT
+    from backend.llm.prompts import BANKING_ASSISTANT_PROMPT, DOCUMENT_QA_PROMPT, NO_CONTEXT_PROMPT, _CITATION_JSON_RULES
     import logging
 
     logger = logging.getLogger(__name__)
@@ -53,7 +53,7 @@ def build_prompt(
 
     if not formatted_context:
         # If there's no context, use the NO_CONTEXT_PROMPT (though response agent might handle this directly)
-        system_content = NO_CONTEXT_PROMPT.format(query=query)
+        system_content = NO_CONTEXT_PROMPT
         user_content = query
         logger.info("[prompt_builder] No context found. Using NO_CONTEXT_PROMPT.")
     else:
@@ -63,7 +63,11 @@ def build_prompt(
         else:
             template = BANKING_ASSISTANT_PROMPT
             
-        system_content = template.format(context=formatted_context, query=query)
+        system_content = template.format(
+            context=formatted_context,
+            query=query,
+            citation_rules=_CITATION_JSON_RULES,
+        )
         
         # User content is cleanly separated
         user_content = query
