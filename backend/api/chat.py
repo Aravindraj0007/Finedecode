@@ -9,12 +9,14 @@ import logging
 import time
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from backend.services.sarvam_language import (
     LANGUAGE_PROMPT,
     LanguageDetectionError,
+    PreparedInput,
     SarvamLanguageError,
+    SUPPORTED_LANGUAGES,
     localize_answer,
     prepare_text_input,
     prepare_voice_input,
@@ -35,13 +37,25 @@ class ChatQueryRequest(BaseModel):
     audio_filename: str = Field(default="audio.wav", max_length=255)
     session_id: str | None = Field(default=None, max_length=128)
     document_name: str | None = Field(default=None, max_length=255)
+    language: str | None = Field(default=None, description="Optional en-IN, hi-IN, or ta-IN override")
+    confirmed_english_text: str | None = Field(default=None, max_length=10_000)
     include_audio_response: bool = False
 
     @model_validator(mode="after")
     def has_one_input(self):
-        if bool(self.query and self.query.strip()) == bool(self.audio_base64):
-            raise ValueError("Provide exactly one of query or audio_base64.")
+        provided = sum(bool(value and value.strip()) for value in (self.query, self.audio_base64, self.confirmed_english_text))
+        if provided != 1:
+            raise ValueError("Provide exactly one of query, audio_base64, or confirmed_english_text.")
+        if self.confirmed_english_text and not self.language:
+            raise ValueError("language is required with confirmed_english_text.")
         return self
+
+    @field_validator("language")
+    @classmethod
+    def validates_language_override(cls, value: str | None) -> str | None:
+        if value is not None and value not in SUPPORTED_LANGUAGES:
+            raise ValueError("language must be en-IN, hi-IN, or ta-IN.")
+        return value
 
 
 class Citation(BaseModel):
@@ -62,6 +76,7 @@ class ChatQueryResponse(BaseModel):
     no_results: bool = False
     warning: str | None = None
     needs_language_selection: bool = False
+    pending_english_text: str | None = None
     audio_base64: str | None = None
     audio_content_type: str | None = None
 
@@ -69,16 +84,22 @@ class ChatQueryResponse(BaseModel):
 def _run_pipeline(request: ChatQueryRequest) -> dict:
     """Synchronous pipeline intentionally run in a worker thread by the route."""
     started = time.perf_counter()
-    if request.audio_base64:
+    if request.confirmed_english_text:
+        logger.info("[translation] using transcript retained from language confirmation")
+        prepared = PreparedInput(
+            english_text=request.confirmed_english_text.strip(),
+            original_language=request.language or "en-IN",
+        )
+    elif request.audio_base64:
         try:
             audio_bytes = base64.b64decode(request.audio_base64, validate=True)
         except (binascii.Error, ValueError) as exc:
             raise HTTPException(status_code=422, detail="audio_base64 must be valid base64 audio.") from exc
         logger.info("[translation] transcribing voice input")
-        prepared = prepare_voice_input(audio_bytes, request.audio_filename)
+        prepared = prepare_voice_input(audio_bytes, request.audio_filename, request.language)
     else:
         logger.info("[translation] preparing text input")
-        prepared = prepare_text_input(request.query or "")
+        prepared = prepare_text_input(request.query or "", request.language)
     logger.info("[translation] complete in %.2fs", time.perf_counter() - started)
 
     from backend.agents.retrieval_agent import run_retrieval
@@ -132,8 +153,12 @@ async def chat_query(request: ChatQueryRequest) -> ChatQueryResponse:
     except asyncio.TimeoutError as exc:
         logger.error("[chat] pipeline timed out after %ss", settings.PIPELINE_TIMEOUT_SECONDS)
         raise HTTPException(status_code=504, detail="The request timed out. Please retry.") from exc
-    except LanguageDetectionError:
-        return ChatQueryResponse(answer=LANGUAGE_PROMPT, needs_language_selection=True)
+    except LanguageDetectionError as exc:
+        return ChatQueryResponse(
+            answer=LANGUAGE_PROMPT,
+            needs_language_selection=True,
+            pending_english_text=exc.english_text,
+        )
     except SarvamLanguageError as exc:
         logger.warning("[translation] Sarvam failure: %s", exc)
         raise HTTPException(status_code=502, detail=f"Language service unavailable: {exc}") from exc

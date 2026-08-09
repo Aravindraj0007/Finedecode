@@ -63,5 +63,20 @@ class SarvamLanguageTests(unittest.TestCase):
         self.assertEqual(sarvam.text_to_speech("வணக்கம்", sarvam.TAMIL), b"RIFFfake-wav")
 
 
+    def test_low_confidence_voice_keeps_translated_text_for_language_confirmation(self):
+        class LowConfidenceSpeech:
+            def transcribe(self, **kwargs):
+                return SimpleNamespace(
+                    transcript="What is the minimum balance?",
+                    language_code="ta-IN",
+                    language_probability=0.2,
+                )
+
+        sarvam._client = SimpleNamespace(speech_to_text=LowConfidenceSpeech())
+        with self.assertRaises(sarvam.LanguageDetectionError) as error:
+            sarvam.speech_to_text_translate(b"fake audio")
+        self.assertEqual(error.exception.english_text, "What is the minimum balance?")
+
+
 if __name__ == "__main__":
     unittest.main()

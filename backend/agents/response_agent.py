@@ -76,6 +76,26 @@ def _fallback_citations(sources: list[dict]) -> list[dict]:
     return citations
 
 
+def _is_no_evidence_answer(answer: str) -> bool:
+    """Allow an uncited answer only when it explicitly makes no factual claim.
+
+    Citation enforcement remains mandatory for answers drawn from source
+    material.  This narrow path handles the model's honest statement that the
+    retrieved context does not contain the requested fact.
+    """
+    normalised = _normalise(answer)
+    return any(marker in normalised for marker in (
+        "does not provide",
+        "doesn't provide",
+        "not provided in the context",
+        "not in the context",
+        "couldn't find",
+        "could not find",
+        "do not contain",
+        "does not contain",
+    ))
+
+
 def run_response(query: str, context: dict, sources: list | None = None, query_type: str = "query_only") -> dict:
     """Generate a JSON answer and expose only source-validated citations."""
     from backend.llm.llama_api_client import generate_response
@@ -105,6 +125,14 @@ def run_response(query: str, context: dict, sources: list | None = None, query_t
         generated = _parse_json_response(raw)
         citations = _verified_citations(generated.get("citations"), context_sources)
         if not citations:
+            if _is_no_evidence_answer(generated["answer"]):
+                return {
+                    "answer": generated["answer"].strip(),
+                    "citations": [],
+                    "disclaimer": DEFAULT_DISCLAIMER,
+                    "model": settings.LLM_MODEL_NAME,
+                    "no_results": True,
+                }
             raise ValueError("LLM returned no verifiable citations")
         answer = generated["answer"].strip()
         disclaimer = str(generated.get("disclaimer") or DEFAULT_DISCLAIMER).strip()

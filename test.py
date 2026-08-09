@@ -1,3 +1,11 @@
-import torch
-print(torch.cuda.is_available())      # should print True
-print(torch.cuda.get_device_name(0))  # should print "NVIDIA RTX A4000"
+import asyncio
+class MyError(Exception): pass
+def run(): raise MyError('test')
+async def main():
+  try:
+    await asyncio.wait_for(asyncio.to_thread(run), timeout=10)
+  except MyError:
+    print('CAUGHT MYERROR')
+  except Exception as e:
+    print('CAUGHT SOMETHING ELSE:', type(e))
+asyncio.run(main())

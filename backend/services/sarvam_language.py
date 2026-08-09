@@ -44,6 +44,10 @@ class SarvamLanguageError(RuntimeError):
 class LanguageDetectionError(SarvamLanguageError):
     """The source language was absent, unsupported, or ambiguous."""
 
+    def __init__(self, message: str, english_text: str | None = None):
+        super().__init__(message)
+        self.english_text = english_text
+
 
 @dataclass(frozen=True)
 class PreparedInput:
@@ -163,23 +167,35 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> str:
         raise SarvamLanguageError("Translation failed. Please try again.") from exc
 
 
-def speech_to_text_translate(audio_bytes: bytes, filename: str = "audio.wav") -> dict[str, str]:
-    """Translate supported speech to English using Saaras v3 auto-detection."""
+def speech_to_text_translate(
+    audio_bytes: bytes,
+    filename: str = "audio.wav",
+    preferred_language: str | None = None,
+) -> dict[str, str]:
+    """Translate supported speech to English, optionally using a user choice."""
     if not audio_bytes:
         raise SarvamLanguageError("The uploaded audio is empty.")
+    preferred_language = _validated_language(preferred_language) if preferred_language else None
     try:
         audio_file = BytesIO(audio_bytes)
         audio_file.name = filename
         response = _call_with_timeout("Speech recognition", lambda: _get_client().speech_to_text.transcribe(
-            file=audio_file, model="saaras:v3", mode="translate", language_code="unknown"))
+            file=audio_file,
+            model="saaras:v3",
+            mode="translate",
+            language_code=preferred_language or "unknown",
+        ))
         _log_response_shape_once("speech_to_text", response)
         transcript = getattr(response, "transcript", None)
-        language = _validated_language(getattr(response, "language_code", None))
+        language = preferred_language or _validated_language(getattr(response, "language_code", None))
         confidence = getattr(response, "language_probability", None)
-        if isinstance(confidence, (int, float)) and confidence < MIN_VOICE_LANGUAGE_CONFIDENCE:
-            raise LanguageDetectionError(LANGUAGE_PROMPT)
         if not isinstance(transcript, str) or not transcript.strip():
             raise ValueError("Sarvam returned no transcript")
+        if not preferred_language and isinstance(confidence, (int, float)) and confidence < MIN_VOICE_LANGUAGE_CONFIDENCE:
+            # Saaras has already produced English text in translate mode. Keep
+            # it so language confirmation can continue without re-uploading or
+            # re-transcribing the recording.
+            raise LanguageDetectionError(LANGUAGE_PROMPT, english_text=transcript.strip())
         return {"text": transcript.strip(), "detected_language": language}
     except LanguageDetectionError:
         raise
@@ -209,16 +225,20 @@ def text_to_speech(text: str, language_code: str, speaker: str = "shubh") -> byt
         raise SarvamLanguageError("Speech generation failed. Please try again.") from exc
 
 
-def prepare_text_input(text: str) -> PreparedInput:
+def prepare_text_input(text: str, preferred_language: str | None = None) -> PreparedInput:
     """Detect a text query and translate it to English when needed."""
-    source_language = detect_text_language(text)
+    source_language = _validated_language(preferred_language) if preferred_language else detect_text_language(text)
     english_text = text.strip() if source_language == ENGLISH else translate_text(text, source_language, ENGLISH)
     return PreparedInput(english_text=english_text, original_language=source_language, original_text=text)
 
 
-def prepare_voice_input(audio_bytes: bytes, filename: str = "audio.wav") -> PreparedInput:
+def prepare_voice_input(
+    audio_bytes: bytes,
+    filename: str = "audio.wav",
+    preferred_language: str | None = None,
+) -> PreparedInput:
     """Recognize voice and return its English representation for RAG."""
-    result = speech_to_text_translate(audio_bytes, filename)
+    result = speech_to_text_translate(audio_bytes, filename, preferred_language)
     return PreparedInput(english_text=result["text"], original_language=result["detected_language"])
 
 

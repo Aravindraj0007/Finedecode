@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import ComparePanel from './components/ComparePanel'
 import './App.css'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
@@ -36,6 +37,7 @@ function App() {
   const [error, setError] = useState('')
   const [audioUrl, setAudioUrl] = useState('')
   const [lastPayload, setLastPayload] = useState(null)
+  const [showCompare, setShowCompare] = useState(false)
   const recorderRef = useRef(null)
   const chunksRef = useRef([])
 
@@ -143,13 +145,27 @@ function App() {
     await runQuery(payload)
   }
 
+  async function chooseLanguage(language) {
+    if (!lastPayload || !response?.pending_english_text) {
+      setError('The recording transcript is no longer available. Please record your question again.')
+      return
+    }
+    const { audio_base64, audio_filename, ...retryPayload } = lastPayload
+    await runQuery({ ...retryPayload, language, confirmed_english_text: response.pending_english_text })
+  }
+
   return (
     <main className="app-shell">
       <section className="intro">
         <span className="eyebrow">FinDecode · cited banking answers</span>
         <h1>Ask. Verify. Decide.</h1>
         <p>Ask in English, Hindi, or Tamil by text or voice. We auto-detect the language and show the exact clauses used for each answer.</p>
+        <button className="compare-entry" type="button" onClick={() => setShowCompare((open) => !open)}>
+          {showCompare ? 'Close sample comparison' : 'Compare sample bank products'}
+        </button>
       </section>
+
+      {showCompare && <ComparePanel onClose={() => setShowCompare(false)} />}
 
       <section className="chat-card" aria-label="FinDecode chat">
         <form onSubmit={sendQuery}>
@@ -186,16 +202,20 @@ function App() {
           {response.language && <span className="language">{response.language}</span>}
         </div>
         
+        {(response.needs_language_selection || response.answer.includes('Which language would you like to continue in')) ? <section className="language-choice">
+          <p>We could not confidently detect the language. Choose the language you spoke and FinDecode will continue with the transcript already captured from this recording.</p>
+          <div className="language-options">
+            <button type="button" onClick={() => chooseLanguage('en-IN')} disabled={isSending}>English</button>
+            <button type="button" onClick={() => chooseLanguage('ta-IN')} disabled={isSending}>Tamil</button>
+            <button type="button" onClick={() => chooseLanguage('hi-IN')} disabled={isSending}>Hindi</button>
+          </div>
+        </section> : <>
         <p>{response.answer}</p>
         {response.warning && <p className="service-warning" role="status">{response.warning}</p>}
-        
-        {response.needs_language_selection && <p className="hint">Please send your question in English, Tamil, or Hindi.</p>}
-        
         <aside className="disclaimer">
           <strong>Review note</strong>
           {response.disclaimer}
         </aside>
-        
         {Object.keys(citationsByBank).length > 0 && (
           <section className="citations">
             <h2>Supporting clauses</h2>
@@ -221,6 +241,7 @@ function App() {
             <audio controls src={audioUrl}>Your browser cannot play this response.</audio>
           </section>
         )}
+        </>}
       </section>}
     </main>
   )
