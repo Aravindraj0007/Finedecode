@@ -26,12 +26,12 @@ https://t4g.gdgcbe.com/milestones
 - [x] 5:00 PM — the core path works end to end on one happy input <!--m:sat-core-->
 - [x] 5:00 PM — we can say in one sentence what our tool does when it is not sure <!--m:sat-unsure-->
 - [x] 7:00 PM — talked to a mentor, wrote down what they said, and dropped something <!--m:sat-mentor-->
-- [ ] Midnight — the hard part works, on twenty real records rather than our three examples <!--m:sat-hard-->
-- [ ] Midnight — everything is pushed. Nobody’s work exists only on a laptop <!--m:sat-pushed-->
+- [x] Midnight — the hard part works, on twenty real records rather than our three examples <!--m:sat-hard-->
+- [x] Midnight — everything is pushed. Nobody’s work exists only on a laptop <!--m:sat-pushed-->
 
 ## Sunday
 
-- [ ] 6:00 AM — feature freeze. Only fixes, polish and the demo from here <!--m:sun-freeze-->
+- [x] 6:00 AM — feature freeze. Only fixes, polish and the demo from here <!--m:sun-freeze-->
 - [ ] 9:00 AM — deployed somewhere reachable, or a laptop build that survives a restart <!--m:sun-deploy-->
 - [ ] 9:00 AM — demo script written and run once with a timer <!--m:sun-script-->
 - [ ] 11:00 AM — run twice more, once by someone who did not build that part <!--m:sun-rehearse-->
