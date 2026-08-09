@@ -1,0 +1,261 @@
+# =============================================================================
+# FinDecode - Ingestion Pipeline Orchestrator
+# =============================================================================
+# This module orchestrates the full document ingestion pipeline for a
+# single document.  It ties together all ingestion components:
+#
+#   Step 1 : Load    → Extract text using PyPDFLoader (pdf_loader.py)
+#   Step 2 : Chunk   → Create parent-child hierarchy (chunker.py)
+#   Step 3 : Validate→ Verify parent-child relationships (chunker.py)
+#   Step 4 : Embed   → Generate BAAI/bge-m3 embeddings (embedder.py)
+#   Step 5 : Store   → Batch upsert to Qdrant (qdrant_manager.py)
+#
+# This pipeline processes ONE document at a time.  The batch CLI entry
+# point (ingest_bank.py) calls this for each PDF in a source folder.
+#
+# Dependencies:
+#   - backend.ingestion.pdf_loader     : PDF text extraction
+#   - backend.ingestion.chunker        : Parent-child chunking + validation
+#   - backend.ingestion.embedder       : BAAI/bge-m3 embedding generation
+#   - backend.rag.qdrant_manager       : Qdrant storage operations
+#   - config                           : All configuration settings
+# =============================================================================
+
+import logging
+import json
+from pathlib import Path
+
+from backend.ingestion.pdf_loader import load_pdf
+from backend.ingestion.chunker import (
+    ParentChunk,
+    ChildChunk,
+    create_parent_chunks,
+    create_child_chunks,
+    validate_parent_child,
+)
+from backend.ingestion.embedder import embed_texts, get_vector_dimension
+from backend.rag.qdrant_manager import (
+    create_collection,
+    upsert_vectors,
+)
+from config import settings
+
+logger = logging.getLogger(__name__)
+
+
+def ingest_document(
+    file_path: str | Path,
+    folder_name: str,
+    collection_name: str | None = None,
+) -> dict:
+    """
+    Run the full ingestion pipeline on a single PDF document.
+
+    Pipeline steps:
+      1. Load PDF pages using PyPDFLoader.
+      2. Create parent chunks from the concatenated page text.
+      3. Create child chunks FROM each parent's text.
+      4. Validate all parent-child relationships.
+      5. Embed only child chunks using BAAI/bge-m3.
+      6. Upsert child vectors + payloads into Qdrant.
+
+    Args:
+        file_path       : Path to the PDF document.
+        folder_name     : Name of the parent folder (e.g., "SBI").
+        collection_name : Qdrant collection (default: bank_knowledge).
+
+    Returns:
+        A summary dictionary:
+        {
+            "file": str,
+            "institution": str,
+            "pages_loaded": int,
+            "parent_chunks": int,
+            "child_chunks": int,
+            "vectors_upserted": int,
+            "validation_passed": bool,
+            "status": "success" | "error",
+            "message": str
+        }
+    """
+    file_path = Path(file_path)
+    collection_name = collection_name or settings.QDRANT_BANK_COLLECTION
+
+    result = {
+        "file": file_path.name,
+        "institution": "",
+        "pages_loaded": 0,
+        "parent_chunks": 0,
+        "child_chunks": 0,
+        "vectors_upserted": 0,
+        "validation_passed": False,
+        "status": "error",
+        "message": "",
+    }
+
+    try:
+        # -----------------------------------------------------------------
+        # Step 1: Load PDF pages
+        # -----------------------------------------------------------------
+        logger.info("Step 1/5: Loading PDF — %s", file_path.name)
+        documents = load_pdf(file_path, folder_name)
+        result["pages_loaded"] = len(documents)
+
+        if not documents:
+            result["message"] = "No pages extracted from PDF."
+            logger.warning("No pages in %s — skipping.", file_path.name)
+            return result
+
+        # Extract institution from the first page's metadata
+        result["institution"] = documents[0].metadata.get("institution", "UNKNOWN")
+
+        # Convert LangChain Documents to the format chunker expects
+        pages = [
+            {
+                "text": doc.page_content,
+                "metadata": doc.metadata,
+            }
+            for doc in documents
+        ]
+        
+        # Save processed pages text
+        processed_dir = Path(f"data/processed/{result['institution']}")
+        processed_dir.mkdir(parents=True, exist_ok=True)
+        processed_file = processed_dir / f"{file_path.stem}.json"
+        
+        with open(processed_file, "w", encoding="utf-8") as f:
+            json.dump([p["text"] for p in pages], f, indent=2, ensure_ascii=False)
+
+        # -----------------------------------------------------------------
+        # Step 2: Create parent chunks
+        # -----------------------------------------------------------------
+        logger.info("Step 2/5: Creating parent chunks...")
+        parent_chunks: list[ParentChunk] = create_parent_chunks(
+            pages=pages,
+            institution=result["institution"],
+            document_name=file_path.name,
+        )
+        result["parent_chunks"] = len(parent_chunks)
+
+        if not parent_chunks:
+            result["message"] = "No parent chunks created (empty text)."
+            logger.warning("No parent chunks for %s — skipping.", file_path.name)
+            return result
+
+        # -----------------------------------------------------------------
+        # Step 3: Create child chunks FROM parent chunks
+        # -----------------------------------------------------------------
+        logger.info("Step 3/5: Creating child chunks from parents...")
+        child_chunks: list[ChildChunk] = create_child_chunks(parent_chunks)
+        result["child_chunks"] = len(child_chunks)
+
+        if not child_chunks:
+            result["message"] = "No child chunks created."
+            logger.warning("No child chunks for %s — skipping.", file_path.name)
+            return result
+            
+        # Save chunk artifacts
+        chunks_dir = Path(f"data/chunks/{result['institution']}")
+        chunks_dir.mkdir(parents=True, exist_ok=True)
+        chunks_file = chunks_dir / f"{file_path.stem}.json"
+        
+        chunk_data = []
+        for c in child_chunks:
+            chunk_data.append({
+                "parent_id": c.parent_id,
+                "child_id": c.child_id,
+                "parent_text": c.parent_text,
+                "child_text": c.child_text
+            })
+            
+        with open(chunks_file, "w", encoding="utf-8") as f:
+            json.dump(chunk_data, f, indent=2, ensure_ascii=False)
+
+        # -----------------------------------------------------------------
+        # Step 4: Validate parent-child relationships
+        # -----------------------------------------------------------------
+        logger.info("Step 4/5: Validating parent-child relationships...")
+        validation = validate_parent_child(parent_chunks, child_chunks)
+        result["validation_passed"] = validation["is_valid"]
+
+        if not validation["is_valid"]:
+            result["message"] = (
+                f"Parent-child validation FAILED: "
+                f"{validation['invalid_relationships']} invalid relationships. "
+                f"Errors: {validation['errors'][:3]}"
+            )
+            logger.error(
+                "STOPPING ingestion for %s — validation failed.",
+                file_path.name,
+            )
+            return result
+
+        # -----------------------------------------------------------------
+        # Step 5: Embed child chunks and upsert into Qdrant
+        # -----------------------------------------------------------------
+        logger.info("Step 5/5: Embedding and upserting %d children...", len(child_chunks))
+
+        # Ensure the collection exists
+        vector_dim = get_vector_dimension()
+        create_collection(collection_name, vector_size=vector_dim)
+
+        # Prepare child texts for embedding
+        child_texts = [c.child_text for c in child_chunks]
+
+        # Embed all child texts in batches
+        embeddings = embed_texts(child_texts)
+
+        # Prepare IDs and payloads for Qdrant
+        ids = [c.child_id for c in child_chunks]
+        payloads = []
+        for child in child_chunks:
+            # ONLY include the exact required 11 fields
+            payload = {
+                "institution": child.metadata.get("institution"),
+                "source_type": child.metadata.get("source_type"),
+                "source": child.metadata.get("source"),
+                "document_name": child.metadata.get("document_name"),
+                "document_type": child.metadata.get("document_type"),
+                "category": child.metadata.get("category"),
+                "page": child.metadata.get("page"),
+                "parent_id": child.parent_id,
+                "child_id": child.child_id,
+                "parent_text": child.parent_text,
+                "child_text": child.child_text,
+            }
+            payloads.append(payload)
+            
+        # Save metadata artifacts
+        metadata_dir = Path(f"data/metadata/{result['institution']}")
+        metadata_dir.mkdir(parents=True, exist_ok=True)
+        metadata_file = metadata_dir / f"{file_path.stem}.json"
+        
+        with open(metadata_file, "w", encoding="utf-8") as f:
+            json.dump(payloads, f, indent=2, ensure_ascii=False)
+
+        # Batch upsert into Qdrant
+        upserted = upsert_vectors(
+            collection_name=collection_name,
+            ids=ids,
+            vectors=embeddings,
+            payloads=payloads,
+        )
+        result["vectors_upserted"] = upserted
+
+        # -----------------------------------------------------------------
+        # Success
+        # -----------------------------------------------------------------
+        result["status"] = "success"
+        result["message"] = (
+            f"Ingested {file_path.name}: {result['pages_loaded']} pages, "
+            f"{result['parent_chunks']} parents, {result['child_chunks']} children, "
+            f"{upserted} vectors."
+        )
+        logger.info("✓ %s", result["message"])
+
+    except Exception as e:
+        result["status"] = "error"
+        result["message"] = f"Error processing {file_path.name}: {str(e)}"
+        logger.error("✗ %s", result["message"], exc_info=True)
+
+    return result
