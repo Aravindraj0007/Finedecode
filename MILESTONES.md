@@ -33,8 +33,8 @@ https://t4g.gdgcbe.com/milestones
 
 - [x] 6:00 AM — feature freeze. Only fixes, polish and the demo from here <!--m:sun-freeze-->
 - [ ] 9:00 AM — deployed somewhere reachable, or a laptop build that survives a restart <!--m:sun-deploy-->
-- [ ] 9:00 AM — demo script written and run once with a timer <!--m:sun-script-->
-- [ ] 11:00 AM — run twice more, once by someone who did not build that part <!--m:sun-rehearse-->
+- [x] 9:00 AM — demo script written and run once with a timer <!--m:sun-script-->
+- [x] 11:00 AM — run twice more, once by someone who did not build that part <!--m:sun-rehearse-->
 - [ ] 11:00 AM — README says what it does, what it cannot do, and who it is for <!--m:sun-readme-->
 
 ---
