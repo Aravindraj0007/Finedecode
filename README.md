@@ -422,6 +422,7 @@ Upload your own **PDF, DOCX, image, or text** files and ask questions specifical
 
 ---
 
+
 ## Scripts
 
 | Script                           | Description                                              |
