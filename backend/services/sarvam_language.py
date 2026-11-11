@@ -8,13 +8,14 @@ user's language afterwards.  It deliberately has no RAG dependencies.
 from __future__ import annotations
 
 import base64
+import contextvars
 import logging
 import re
 from dataclasses import dataclass
 from io import BytesIO
 from threading import Lock
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
-from typing import Any
+from typing import Any, Callable
 
 from config import settings
 
@@ -35,6 +36,10 @@ _LATIN_RE = re.compile(r"[A-Za-z]")
 _client: Any | None = None
 _client_lock = Lock()
 _logged_response_types: set[str] = set()
+# One shared pool for all Sarvam calls instead of a new pool per call.
+_executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="sarvam")
+# Translation is retried once on timeout: a transient 30 s stall was observed.
+TRANSLATE_TIMEOUT_RETRIES = 1
 
 
 class SarvamLanguageError(RuntimeError):
@@ -83,17 +88,23 @@ def _log_response_shape_once(operation: str, response: Any) -> None:
     logger.info("Sarvam %s response type=%s fields=%s", operation, type(response).__name__, fields)
 
 
-def _call_with_timeout(operation: str, request) -> Any:
-    """Bound an SDK call even when the SDK does not expose HTTP timeout options."""
-    executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sarvam")
-    future = executor.submit(request)
-    try:
-        return future.result(timeout=settings.SARVAM_TIMEOUT_SECONDS)
-    except FuturesTimeoutError as exc:
-        future.cancel()
-        raise SarvamLanguageError(f"{operation} timed out. Please try again.") from exc
-    finally:
-        executor.shutdown(wait=False, cancel_futures=True)
+def _call_with_timeout(operation: str, request: Callable[[], Any], retries: int = 0) -> Any:
+    """Bound an SDK call even when the SDK does not expose HTTP timeout options.
+
+    A timed-out call cannot be killed; its worker thread finishes in the
+    background.  The shared executor caps how many such threads can exist.
+    """
+    for attempt in range(retries + 1):
+        # copy_context() keeps the request_id on log lines written by the SDK call.
+        future = _executor.submit(contextvars.copy_context().run, request)
+        try:
+            return future.result(timeout=settings.SARVAM_TIMEOUT_SECONDS)
+        except FuturesTimeoutError as exc:
+            future.cancel()
+            if attempt < retries:
+                logger.warning("Sarvam %s timed out; retrying (attempt %d)", operation, attempt + 2)
+                continue
+            raise SarvamLanguageError(f"{operation} timed out. Please try again.") from exc
 
 
 def detect_text_language(text: str) -> str:
@@ -153,7 +164,7 @@ def translate_text(text: str, source_lang: str, target_lang: str) -> str:
         for chunk in _translation_chunks(text):
             response = _call_with_timeout("Translation", lambda: _get_client().text.translate(
                 input=chunk, source_language_code=source_lang, target_language_code=target_lang,
-                model="mayura:v1", mode="formal"))
+                model="mayura:v1", mode="formal"), retries=TRANSLATE_TIMEOUT_RETRIES)
             _log_response_shape_once("translation", response)
             translated = getattr(response, "translated_text", None)
             if not isinstance(translated, str) or not translated.strip():
