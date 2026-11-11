@@ -18,9 +18,6 @@ env
 models
 qdrant_db
 data/raw
-data/processed
-data/chunks
-data/metadata
 .eval
 backend/uploads/session_documents/*
 

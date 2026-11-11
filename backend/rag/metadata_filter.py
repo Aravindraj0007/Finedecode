@@ -125,36 +125,3 @@ def build_filter(
         return None
 
     return Filter(must=conditions)
-
-
-def build_multi_institution_filter(
-    institutions: list[str],
-    source_type: Optional[str] = None,
-    category: Optional[str] = None,
-    document_name: Optional[str] = None,
-) -> Optional[Filter]:
-    """
-    Build a Qdrant Filter that matches ANY of the given institutions,
-    AND-ed with any other conditions supplied.
-
-    Useful for comparison queries (e.g., "Compare SBI and HDFC savings").
-
-    Args:
-        institutions  : Canonical institution codes (e.g., ["SBI", "HDFC"]).
-        source_type   : Optional source_type condition.
-        category      : Optional category condition.
-        document_name : Optional document_name condition.
-
-    Returns:
-        A Qdrant Filter, or None if there is nothing to filter on.
-
-    Examples:
-        >>> build_multi_institution_filter(["SBI", "HDFC"])
-        # Matches institution in (SBI, HDFC)
-    """
-    return build_filter(
-        institutions=institutions,
-        source_type=source_type,
-        category=category,
-        document_name=document_name,
-    )

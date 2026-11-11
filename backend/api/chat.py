@@ -23,6 +23,7 @@ from backend.services.sarvam_language import (
     text_to_speech,
 )
 from backend.llm.usage import get_request_usage, start_request_usage
+from backend.rag.prompt_builder import QUERY_ONLY, QUERY_WITH_DOCUMENT
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -95,14 +96,14 @@ def _elapsed_ms(started: float) -> float:
     return round((time.perf_counter() - started) * 1000, 1)
 
 
-def _run_agent_mode(query: str, routing: dict, filters: dict | None, timings: dict[str, float]) -> dict:
+def _run_agent_mode(query: str, collection: str, query_type: str, filters: dict | None,
+                    timings: dict[str, float]) -> dict:
     """Answer through the LangGraph agent and record its stage timings."""
     from backend.agent import run_agent
 
     started = time.perf_counter()
-    logger.info("[agent] collection=%s", routing["collection"])
-    response = run_agent(query, collection_name=routing["collection"], filters=filters,
-                         query_type=routing["request_type"])
+    logger.info("[agent] collection=%s", collection)
+    response = run_agent(query, collection_name=collection, filters=filters, query_type=query_type)
     timings["agent"] = _elapsed_ms(started)
     # Keep the usual retrieval/generation keys (summed over retries) so
     # timings stay comparable with the non-agent pipeline.
@@ -140,22 +141,26 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
 
     from backend.agents.retrieval_agent import run_retrieval
     from backend.agents.response_agent import run_response
-    from backend.routing.request_classifier import classify_request
 
-    routing = classify_request(query=prepared.english_text, document_name=request.document_name)
-    filters = {"document_name": request.document_name} if request.document_name else None
+    # A question about an uploaded file searches only that file; everything
+    # else searches the bank knowledge base.
+    if request.document_name:
+        collection, query_type = settings.QDRANT_UPLOADED_COLLECTION, QUERY_WITH_DOCUMENT
+        filters = {"document_name": request.document_name}
+    else:
+        collection, query_type, filters = settings.QDRANT_BANK_COLLECTION, QUERY_ONLY, None
 
     if settings.AGENT_MODE:
-        response = _run_agent_mode(prepared.english_text, routing, filters, timings)
+        response = _run_agent_mode(prepared.english_text, collection, query_type, filters, timings)
     else:
         retrieval_started = time.perf_counter()
-        logger.info("[retrieval] collection=%s", routing["collection"])
-        context = run_retrieval(prepared.english_text, collection_name=routing["collection"], filters=filters)
+        logger.info("[retrieval] collection=%s", collection)
+        context = run_retrieval(prepared.english_text, collection_name=collection, filters=filters)
         timings["retrieval"] = _elapsed_ms(retrieval_started)
         logger.info("[retrieval] complete", extra={"retrieval_ms": timings["retrieval"]})
         generation_started = time.perf_counter()
         logger.info("[generation] generating cited response")
-        response = run_response(query=prepared.english_text, context=context, query_type=routing["request_type"])
+        response = run_response(query=prepared.english_text, context=context, query_type=query_type)
         timings["generation"] = _elapsed_ms(generation_started)
         logger.info("[generation] complete", extra={"generation_ms": timings["generation"]})
 
@@ -169,7 +174,7 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
         "disclaimer": response.get("disclaimer", DEFAULT_DISCLAIMER),
         "model": response["model"],
         "language": prepared.original_language,
-        "query_type": routing["request_type"],
+        "query_type": query_type,
         "no_results": response.get("no_results", False),
         "warning": response.get("warning"),
         "timings_ms": timings,

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from qdrant_client.models import MatchAny, MatchValue
 
-from backend.rag.metadata_filter import build_filter, build_multi_institution_filter
+from backend.rag.metadata_filter import build_filter
 from backend.rag.parent_child_retriever import retrieve_with_parent_context
 
 
@@ -40,7 +40,7 @@ class FilterConstructionTests(unittest.TestCase):
         self.assertFalse(query_filter.should)
 
     def test_multi_institution_filter_keeps_other_conditions(self):
-        query_filter = build_multi_institution_filter(["SBI", "HDFC"], source_type="bank")
+        query_filter = build_filter(institutions=["SBI", "HDFC"], source_type="bank")
         conditions = _conditions_by_key(query_filter)
         self.assertEqual(conditions["institution"].any, ["SBI", "HDFC"])
         self.assertEqual(conditions["source_type"], MatchValue(value="bank"))

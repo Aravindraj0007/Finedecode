@@ -12,6 +12,6 @@
 #                           to generate grounded answers with citations.
 #
 # Note:
-#   FinDecode does NOT use a Supervisor Agent or LangGraph. Request routing
-#   is handled by the rule-based classifier in backend/routing/.
+#   Request routing (bank knowledge vs uploaded document) is a two-line
+#   rule in backend/api/chat.py.
 # =============================================================================

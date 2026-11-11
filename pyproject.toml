@@ -77,7 +77,6 @@ ignore = [
     "E402",   # import not at top: scripts/main.py set sys.path / load .env first on purpose
     "I001",   # unsorted imports: 25 hits, auto-fixable later
     "F541",   # f-string without placeholders: harmless, auto-fixable later
-    "UP015",  # redundant open() mode: cosmetic
     "UP033",  # lru_cache(maxsize=None) -> cache: cosmetic
     "UP035",  # deprecated typing import: cosmetic
     "UP045",  # Optional[X] -> X | None: 37 hits, cosmetic
@@ -88,11 +87,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Known findings in existing code, kept visible here rather than silenced inline.
 # TODO: fix in the owning branch and remove each entry.
-"backend/ingestion/ingest_bank.py" = ["F841"]       # unused summary variables
-"backend/rag/context_builder.py" = ["F401", "E741"] # unused Optional; variable named `l`
 "backend/services/sarvam_language.py" = ["B023"]    # lambda called within the same loop iteration: false positive
-"scripts/test_retrieval.py" = ["F401"]              # manual debug script with leftover imports
-"scripts/validate_retrieval.py" = ["F401"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

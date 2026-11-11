@@ -5,6 +5,5 @@
 # It contains shared utility modules:
 #
 #   - logger.py  : Centralized logging configuration
-#   - config.py  : Config access helper functions
 #   - helpers.py : General-purpose helper functions
 # =============================================================================

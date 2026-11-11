@@ -18,14 +18,6 @@
 #      Convenience wrapper that accepts the output of retrieve() directly
 #      (backward-compatible with Phase 2 code).
 #
-#   C. build_compact_context(retrieval_results)
-#      ──────────────────────────────────────────
-#      Compact child-only view for debugging / UI display.
-#
-#   D. format_unique_parents(retrieval_results)
-#      ──────────────────────────────────────────
-#      Formats unique parent contexts as a readable string.
-#
 # Context Assembly Rules:
 #   - Results are ordered by Qdrant similarity score (descending).
 #   - Every source block preserves full source traceability.
@@ -39,8 +31,6 @@
 # =============================================================================
 
 import logging
-from typing import Optional
-
 from backend.ingestion.pdf_loader import clean_rupee_symbol
 
 logger = logging.getLogger(__name__)
@@ -292,114 +282,3 @@ def build_context_from_retrieve(
     query    = retrieval_results.get("query", "")
     restored = restore_parent_context(retrieval_results)
     return build_context(query=query, restored_results=restored, max_chars=max_chars)
-
-
-# =============================================================================
-# LEGACY STRING-ONLY INTERFACE (kept for backward compatibility with Phase 2)
-# =============================================================================
-
-def build_context_string(
-    retrieval_results: dict,
-    max_chars: int = DEFAULT_MAX_CHARS,
-) -> str:
-    """
-    Build a formatted context string from retrieve() output.
-
-    Backward-compatible legacy interface that returns a plain string.
-    New code should use build_context() or build_context_from_retrieve()
-    which return structured dicts with richer metadata.
-
-    Args:
-        retrieval_results : The dict returned by retrieve().
-        max_chars         : Maximum character count.
-
-    Returns:
-        A formatted multi-line string suitable for LLM prompt injection.
-    """
-    ctx = build_context_from_retrieve(retrieval_results, max_chars=max_chars)
-    return ctx.get("formatted_context", "")
-
-
-# =============================================================================
-# COMPACT CONTEXT (debugging / UI display)
-# =============================================================================
-
-def build_compact_context(
-    retrieval_results: dict,
-    max_chars: int = DEFAULT_MAX_CHARS,
-) -> str:
-    """
-    Build a compact context showing only child_text snippets.
-
-    Useful for debugging or lightweight UI display — not for LLM prompting.
-
-    Args:
-        retrieval_results : The dict returned by retrieve().
-        max_chars         : Maximum character count.
-
-    Returns:
-        A compact formatted context string.
-    """
-    results = retrieval_results.get("results", [])
-    if not results:
-        return "No relevant results found."
-
-    lines = [f"COMPACT CONTEXT ({len(results)} results):", "=" * 50]
-    total_chars = sum(len(l) for l in lines)
-
-    for i, r in enumerate(results, 1):
-        block = (
-            f"\n[{i}] {r.get('institution', 'N/A')} | "
-            f"{r.get('document_name', 'N/A')} | "
-            f"Score: {r.get('score', 0):.3f}\n"
-            f"{r.get('child_text', '').strip()[:300]}"
-        )
-        if total_chars + len(block) > max_chars:
-            break
-        lines.append(block)
-        total_chars += len(block)
-
-    return "\n".join(lines)
-
-
-# =============================================================================
-# FORMAT UNIQUE PARENTS (display / debugging)
-# =============================================================================
-
-def format_unique_parents(retrieval_results: dict) -> str:
-    """
-    Format unique parent contexts as a readable string.
-
-    Works with both retrieve() output and build_context() output.
-
-    Args:
-        retrieval_results : Dict containing "unique_parents" or
-                            "unique_parent_contexts" key.
-
-    Returns:
-        A formatted string listing each unique parent context.
-    """
-    # Accept both key names for flexibility
-    unique_parents = (
-        retrieval_results.get("unique_parent_contexts")
-        or retrieval_results.get("unique_parents")
-        or []
-    )
-
-    if not unique_parents:
-        return "No unique parent contexts available."
-
-    lines = [f"UNIQUE PARENT CONTEXTS ({len(unique_parents)} unique parents):"]
-    for i, parent in enumerate(unique_parents, 1):
-        lines.append(f"\n[Parent {i}]")
-        lines.append(f"  Parent ID      : {parent.get('parent_id', 'N/A')}")
-        lines.append(f"  Institution    : {parent.get('institution', 'N/A')}")
-        lines.append(f"  Document       : {parent.get('document_name', 'N/A')}")
-        lines.append(f"  Category       : {parent.get('category', 'N/A')}")
-        lines.append(f"  Page           : {parent.get('page', 'N/A')}")
-        best = parent.get("best_child_score")
-        if best is not None:
-            lines.append(f"  Best score     : {best:.4f}")
-        lines.append(f"  Context (500c) : {parent.get('parent_text', '').strip()[:500]}")
-
-    return "\n".join(lines)

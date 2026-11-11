@@ -136,15 +136,11 @@ class Settings(BaseSettings):
     # -------------------------------------------------------------------------
     # Retrieval Configuration
     # -------------------------------------------------------------------------
-    # Controls the default retrieval behaviour used by the RAG pipeline.
-    # RETRIEVAL_SCORE_THRESHOLD: results below this cosine similarity score
-    # are discarded. Set to 0.0 to return all results.
+    # RETRIEVAL_INITIAL_TOP_K candidates come from Qdrant; the cross-encoder
+    # keeps the best RETRIEVAL_TOP_N for the LLM.
     # -------------------------------------------------------------------------
     RETRIEVAL_INITIAL_TOP_K: int = 20
     RETRIEVAL_TOP_N: int = 5
-    # RETRIEVAL_TOP_K is retained for scripts that still reference it.
-    RETRIEVAL_TOP_K: int = 20
-    RETRIEVAL_SCORE_THRESHOLD: float = 0.0
     QDRANT_TIMEOUT_SECONDS: float = 15.0
     PIPELINE_TIMEOUT_SECONDS: float = 180.0
 

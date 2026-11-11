@@ -263,19 +263,14 @@ FinDecode/
 │   │   ├── retrieval_agent.py             #     Retrieval Agent (parent-child search)
 │   │   └── response_agent.py              #     Response Agent (answer + citations)
 │   │
-│   ├── routing/                           #   Request routing
-│   │   └── request_classifier.py          #     Rule-based request classifier
-│   │
 │   ├── ingestion/                         #   Document ingestion pipeline
 │   │   ├── pdf_loader.py                  #     PDF text extraction (PyPDFLoader)
-│   │   ├── structure_parser.py            #     PP-StructureV3 (OCR + structure)
 │   │   ├── metadata.py                    #     Metadata generation
 │   │   ├── chunker.py                     #     Parent-child chunking
 │   │   ├── embedder.py                    #     BAAI/bge-m3 embedding generation
 │   │   └── ingest_pipeline.py             #     Full pipeline orchestrator
 │   │
 │   ├── rag/                               #   Retrieval-Augmented Generation
-│   │   ├── retriever.py                   #     Core vector similarity search
 │   │   ├── parent_child_retriever.py      #     Parent-child retrieval strategy
 │   │   ├── metadata_filter.py             #     Metadata-based filtering
 │   │   ├── context_builder.py             #     Context assembly from chunks
@@ -291,14 +286,10 @@ FinDecode/
 │   │
 │   └── utils/                             #   Shared utilities
 │       ├── logger.py                      #     Centralized logging config
-│       ├── config.py                      #     Config access helpers
 │       └── helpers.py                     #     General-purpose helpers
 │
 ├── data/                                  # Document data storage
-│   ├── raw/                               #   Original bank PDFs
-│   ├── processed/                         #   Cleaned text files
-│   ├── chunks/                            #   Serialized chunk data
-│   └── metadata/                          #   Extracted metadata JSON
+│   └── raw/                               #   Original bank PDFs
 │
 ├── qdrant_db/                             # Qdrant vector database storage
 │   ├── bank_knowledge/                    #   Pre-indexed bank document vectors
@@ -308,9 +299,7 @@ FinDecode/
 │   └── embeddings/                        #   BAAI/bge-m3 model cache
 │
 ├── scripts/                               # Utility scripts
-│   ├── ingest_all.py                      #   Ingest all documents in data/raw/
-│   ├── rebuild_embeddings.py              #   Rebuild all embeddings & collections
-│   └── update_bank.py                     #   Add/update docs for a specific bank
+│   └── ingest_all.py                      #   Ingest all documents in data/raw/ (--recreate to rebuild)
 │
 ├── config.py                              # Central configuration (Pydantic Settings)
 ├── requirements.txt                       # Python dependencies
@@ -427,9 +416,7 @@ Upload your own **PDF, DOCX, image, or text** files and ask questions specifical
 
 | Script                           | Description                                              |
 | -------------------------------- | -------------------------------------------------------- |
-| `scripts/ingest_all.py`          | Runs the full ingestion pipeline on all docs in `data/raw/` |
-| `scripts/rebuild_embeddings.py`  | Re-generates embeddings and rebuilds Qdrant collections     |
-| `scripts/update_bank.py`         | Adds or updates documents for a specific bank               |
+| `scripts/ingest_all.py`          | Runs the full ingestion pipeline on all docs in `data/raw/`; `--recreate` deletes the bank collection first |
 
 ---
 

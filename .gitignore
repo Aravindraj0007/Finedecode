@@ -75,13 +75,7 @@ frontend/.eslintcache
 # Data Files (raw documents, processed data — too large for git)
 # -----------------------------------------------------------------------------
 data/raw/*
-data/processed/*
-data/chunks/*
-data/metadata/*
 !data/raw/.gitkeep
-!data/processed/.gitkeep
-!data/chunks/.gitkeep
-!data/metadata/.gitkeep
 
 
 # -----------------------------------------------------------------------------

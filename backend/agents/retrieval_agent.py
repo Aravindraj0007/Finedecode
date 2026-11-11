@@ -13,7 +13,7 @@
 #      - If the filtered search finds nothing, it is retried once without
 #        the institution filter.
 #   2. Query embedding (BAAI/bge-m3), parent-child vector search, and
-#      cross-encoder reranking - all inside backend.rag.retriever.retrieve().
+#      cross-encoder reranking - all inside retrieve_with_parent_context().
 #   3. Context construction with source metadata for citations.
 #
 # Invocation:
@@ -22,7 +22,7 @@
 #
 # Dependencies:
 #   - backend.rag.query_parser    : Institution detection
-#   - backend.rag.retriever       : Embedding, filtered search, reranking
+#   - backend.rag.parent_child_retriever : Embedding, filtered search, reranking
 #   - backend.rag.context_builder : Context assembly
 # =============================================================================
 
@@ -84,7 +84,7 @@ def run_retrieval(
     from config import settings
     from backend.rag.context_builder import build_context_from_retrieve
     from backend.rag.query_parser import detect_institutions
-    from backend.rag.retriever import retrieve
+    from backend.rag.parent_child_retriever import retrieve_with_parent_context
 
     retrieve_filters = dict(filters or {})
     detected = detect_institutions(query)
@@ -102,7 +102,7 @@ def run_retrieval(
         collection_name, detected, retrieve_filters.get("institutions"),
     )
 
-    retrieval_results = retrieve(
+    retrieval_results = retrieve_with_parent_context(
         query=query,
         collection_name=collection_name,
         top_k=top_k or settings.RETRIEVAL_INITIAL_TOP_K,

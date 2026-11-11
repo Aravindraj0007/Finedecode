@@ -10,8 +10,9 @@
 #   Step 4 : Embed   → Generate BAAI/bge-m3 embeddings (embedder.py)
 #   Step 5 : Store   → Batch upsert to Qdrant (qdrant_manager.py)
 #
-# This pipeline processes ONE document at a time.  The batch CLI entry
-# point (ingest_bank.py) calls this for each PDF in a source folder.
+# This pipeline processes ONE document at a time.  scripts/ingest_all.py
+# calls it for each PDF under RAW_DATA_DIR; the upload API calls it for
+# each uploaded PDF.
 #
 # Dependencies:
 #   - backend.ingestion.pdf_loader     : PDF text extraction
@@ -22,7 +23,6 @@
 # =============================================================================
 
 import logging
-import json
 from pathlib import Path
 
 from backend.ingestion.pdf_loader import load_pdf
@@ -45,20 +45,6 @@ from backend.rag.qdrant_manager import (
 from config import settings
 
 logger = logging.getLogger(__name__)
-
-# Debug artefacts (page text, chunks, payloads) go under <project>/data/,
-# independent of the current working directory.
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = PROJECT_ROOT / "data"
-
-
-def _write_debug_json(kind: str, institution: str, file_stem: str, data: object) -> None:
-    """Write a debug artefact to data/<kind>/<institution>/<file_stem>.json."""
-    out_dir = DATA_DIR / kind / institution
-    out_dir.mkdir(parents=True, exist_ok=True)
-    with open(out_dir / f"{file_stem}.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-
 
 def _sanitise_uploaded_pages(pages: list[dict], file_name: str) -> None:
     """Redact PII and neutralise injection phrases in uploaded pages, in place.
@@ -121,8 +107,6 @@ def ingest_document(
     file_path = Path(file_path)
     collection_name = collection_name or settings.QDRANT_BANK_COLLECTION
     is_upload = folder_name.strip().lower() == "uploaded"
-    # Never copy a user's uploaded document text to disk.
-    save_debug_files = not is_upload
 
     result = {
         "file": file_path.name,
@@ -174,12 +158,6 @@ def ingest_document(
         if is_upload:
             _sanitise_uploaded_pages(pages, file_path.name)
 
-        if save_debug_files:
-            _write_debug_json(
-                "processed", result["institution"], file_path.stem,
-                [p["text"] for p in pages],
-            )
-
         # -----------------------------------------------------------------
         # Step 2: Create parent chunks
         # -----------------------------------------------------------------
@@ -207,18 +185,6 @@ def ingest_document(
             result["message"] = "No child chunks created."
             logger.warning("No child chunks for %s — skipping.", file_path.name)
             return result
-            
-        if save_debug_files:
-            chunk_data = [
-                {
-                    "parent_id": c.parent_id,
-                    "child_id": c.child_id,
-                    "parent_text": c.parent_text,
-                    "child_text": c.child_text,
-                }
-                for c in child_chunks
-            ]
-            _write_debug_json("chunks", result["institution"], file_path.stem, chunk_data)
 
         # -----------------------------------------------------------------
         # Step 4: Validate parent-child relationships
@@ -276,9 +242,6 @@ def ingest_document(
                 "date_source": date_source,        # "text" | "filename" | None
             }
             payloads.append(payload)
-            
-        if save_debug_files:
-            _write_debug_json("metadata", result["institution"], file_path.stem, payloads)
 
         # Remove this document's old chunks first so a changed document
         # doesn't leave stale points behind (IDs depend on chunk position).
