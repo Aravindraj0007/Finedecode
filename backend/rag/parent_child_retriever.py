@@ -310,7 +310,7 @@ def restore_parent_context(retrieval_output: dict) -> dict:
                 "category":        result.get("category", ""),
                 "page":            result.get("page", 0),
                 "parent_text":     parent_text,
-            "best_child_score": score,   # first child is highest-scored
+                "best_child_score": score,   # first child is highest-scored
             }
         # If already seen, update best_child_score if this child scores higher
         # (results arrive in descending score order, so this rarely fires)
