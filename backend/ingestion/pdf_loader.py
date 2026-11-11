@@ -29,14 +29,18 @@ from langchain_core.documents import Document
 import re
 
 def clean_rupee_symbol(text: str) -> str:
+    """Replace the mis-encoded rupee symbols that PDF extraction produces with '₹'."""
     if not text:
         return text
-    # Fix PyPDFLoader font extraction artifacts for the Indian Rupee symbol
-    text = re.sub(r'\bA(?=\d)', '₹', text)    # 'A1000' -> '₹1000'
-    text = re.sub(r'`(?=\d)', '₹', text)      # '`25,000' -> '₹25,000'
-    text = re.sub(r'\?(?=\d)', '₹', text)     # '?125,000' -> '₹125,000'
-    text = re.sub(r'\ufffd(?=\d)', '₹', text) # Unicode replacement character
+    # Trade-off: we only rewrite characters that are almost never real text
+    # before a number. The old "A<digit>" rule also caught genuine text like
+    # "Annexure A1" or "Form A2", so it was dropped; PDFs that encode the rupee
+    # as "A" will keep the "A" rather than risk corrupting other text.
+    text = re.sub(r"`(?=\d)", "₹", text)           # '`25,000' -> '₹25,000'
+    text = re.sub(r"�(?=\d)", "₹", text)      # Unicode replacement character
+    text = re.sub(r"(?<!\S)\?(?=\d)", "₹", text)   # ' ?125' -> ' ₹125', but not 'Q?1'
     return text
+
 
 from backend.ingestion.metadata import generate_document_metadata
 
