@@ -59,6 +59,7 @@ def retrieve(
     document_name: Optional[str] = None,
     score_threshold: float = RETRIEVAL_SCORE_THRESHOLD,
     collection_name: Optional[str] = None,
+    fallback_without_institution: bool = False,
 ) -> dict:
     """
     Retrieve the top-K most relevant child chunks and their parent context.
@@ -72,12 +73,15 @@ def retrieve(
         institution     : Optional single institution code (e.g., "SBI").
                           Restricts retrieval to that institution only.
         institutions    : Optional list of institution codes for multi-institution
-                          OR filtering (e.g., ["SBI", "HDFC"]).
+                          OR filtering (e.g., ["SBI", "HDFC"]). Combined with
+                          the other filters using AND.
         source_type     : Optional source_type filter ("bank" or "regulator").
         category        : Optional category filter (e.g., "Home Loan").
         document_name   : Optional specific document filename filter.
         score_threshold : Minimum cosine similarity score (default: 0.0).
         collection_name : Override the Qdrant collection name.
+        fallback_without_institution : Retry once without the institution
+                          filter if the filtered search finds nothing.
 
     Returns:
         A structured dict with keys:
@@ -128,4 +132,5 @@ def retrieve(
         document_name=document_name,
         score_threshold=score_threshold,
         collection_name=collection_name,
+        fallback_without_institution=fallback_without_institution,
     )
