@@ -20,10 +20,14 @@
 #   uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 # =============================================================================
 
-import sys
+import logging
 import os
+import re
+import sys
+import time
+import uuid
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 # -------------------------------------------------------------------------
@@ -33,10 +37,22 @@ from fastapi.middleware.cors import CORSMiddleware
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import settings
+from backend.utils.logger import configure_logging, request_id_var
+
+# Configure JSON logging before the routers are imported so every backend
+# module's INFO logs reach stdout under uvicorn.
+configure_logging()
+
 from backend.api.chat import router as chat_router
 from backend.api.compare import router as compare_router
 from backend.api.upload import router as upload_router
 from backend.api.health import router as health_router
+
+logger = logging.getLogger(__name__)
+
+# Accept a caller-supplied X-Request-ID only if it is short and plain, so it
+# cannot be used to inject odd content into logs or response headers.
+_REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 # ---------------------------------------------------------------------------
@@ -75,6 +91,38 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ---------------------------------------------------------------------------
+# 2b. Request ID + access logging middleware
+# ---------------------------------------------------------------------------
+# Every request gets an ID (the caller's X-Request-ID, or a new uuid4 hex).
+# It is stored in a context variable so all log lines for the request carry
+# it, logged with method/path/status/duration, and echoed in the response.
+# ---------------------------------------------------------------------------
+@app.middleware("http")
+async def request_context_middleware(request: Request, call_next):
+    incoming = request.headers.get("X-Request-ID", "")
+    request_id = incoming if _REQUEST_ID_PATTERN.fullmatch(incoming) else uuid.uuid4().hex
+    token = request_id_var.set(request_id)
+    started = time.perf_counter()
+    status_code = 500  # reported if the handler raises an unhandled error
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        logger.info(
+            "request completed",
+            extra={
+                "method": request.method,
+                "path": request.url.path,
+                "status": status_code,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            },
+        )
+        request_id_var.reset(token)
 
 
 # ---------------------------------------------------------------------------
