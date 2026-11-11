@@ -81,10 +81,33 @@ class ChatQueryResponse(BaseModel):
     audio_content_type: str | None = None
     # Per-stage durations in milliseconds; optional so older clients are unaffected.
     timings_ms: dict[str, float] | None = None
+    # Agent mode only (settings.AGENT_MODE): the agent asks a question back
+    # instead of answering, and reports which steps it took.
+    needs_clarification: bool = False
+    clarifying_question: str | None = None
+    agent_trace: list[dict] | None = None
 
 
 def _elapsed_ms(started: float) -> float:
     return round((time.perf_counter() - started) * 1000, 1)
+
+
+def _run_agent_mode(query: str, routing: dict, filters: dict | None, timings: dict[str, float]) -> dict:
+    """Answer through the LangGraph agent and record its stage timings."""
+    from backend.agent import run_agent
+
+    started = time.perf_counter()
+    logger.info("[agent] collection=%s", routing["collection"])
+    response = run_agent(query, collection_name=routing["collection"], filters=filters,
+                         query_type=routing["request_type"])
+    timings["agent"] = _elapsed_ms(started)
+    # Keep the usual retrieval/generation keys (summed over retries) so
+    # timings stay comparable with the non-agent pipeline.
+    for stage, node in (("retrieval", "retrieve"), ("generation", "generate")):
+        timings[stage] = round(sum(step["duration_ms"] for step in response["agent_trace"]
+                                   if step["node"] == node), 1)
+    logger.info("[agent] complete", extra={"agent_ms": timings["agent"], "llm_calls": response["llm_calls"]})
+    return response
 
 
 def _run_pipeline(request: ChatQueryRequest) -> dict:
@@ -117,16 +140,19 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
     routing = classify_request(query=prepared.english_text, document_name=request.document_name)
     filters = {"document_name": request.document_name} if request.document_name else None
 
-    retrieval_started = time.perf_counter()
-    logger.info("[retrieval] collection=%s", routing["collection"])
-    context = run_retrieval(prepared.english_text, collection_name=routing["collection"], filters=filters)
-    timings["retrieval"] = _elapsed_ms(retrieval_started)
-    logger.info("[retrieval] complete", extra={"retrieval_ms": timings["retrieval"]})
-    generation_started = time.perf_counter()
-    logger.info("[generation] generating cited response")
-    response = run_response(query=prepared.english_text, context=context, query_type=routing["request_type"])
-    timings["generation"] = _elapsed_ms(generation_started)
-    logger.info("[generation] complete", extra={"generation_ms": timings["generation"]})
+    if settings.AGENT_MODE:
+        response = _run_agent_mode(prepared.english_text, routing, filters, timings)
+    else:
+        retrieval_started = time.perf_counter()
+        logger.info("[retrieval] collection=%s", routing["collection"])
+        context = run_retrieval(prepared.english_text, collection_name=routing["collection"], filters=filters)
+        timings["retrieval"] = _elapsed_ms(retrieval_started)
+        logger.info("[retrieval] complete", extra={"retrieval_ms": timings["retrieval"]})
+        generation_started = time.perf_counter()
+        logger.info("[generation] generating cited response")
+        response = run_response(query=prepared.english_text, context=context, query_type=routing["request_type"])
+        timings["generation"] = _elapsed_ms(generation_started)
+        logger.info("[generation] complete", extra={"generation_ms": timings["generation"]})
 
     localisation_started = time.perf_counter()
     logger.info("[translation] localizing answer language=%s", prepared.original_language)
@@ -142,6 +168,10 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
         "no_results": response.get("no_results", False),
         "warning": response.get("warning"),
         "timings_ms": timings,
+        "needs_clarification": response.get("needs_clarification", False),
+        # The answer IS the question; use the localised copy.
+        "clarifying_question": answer if response.get("needs_clarification") else None,
+        "agent_trace": response.get("agent_trace"),
     }
     if request.include_audio_response:
         speech_started = time.perf_counter()
