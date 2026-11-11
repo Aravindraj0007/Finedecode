@@ -210,10 +210,13 @@ def retrieval_metrics(question: dict, record: dict) -> dict:
             "bank_precision": bank_share}
 
 
-def citation_metrics(question: dict, record: dict) -> dict:
+def citation_metrics(question: dict, record: dict, citation_page_base: int) -> dict:
+    """citation_page_base: 0 if the API returns 0-based pages (baseline code), 1 if 1-based."""
     cites = record["citations"]
+    offset = 1 - citation_page_base
     doc_ok = [_same_doc(c["document_name"], question["expected_doc"]) for c in cites]
-    page_ok = [ok and isinstance(c["page"], int) and c["page"] + 1 in question["expected_pages"] for ok, c in zip(doc_ok, cites)]
+    page_ok = [ok and isinstance(c["page"], int) and c["page"] + offset in question["expected_pages"]
+               for ok, c in zip(doc_ok, cites)]
     return {"n_citations": len(cites), "cite_doc_precision": (sum(doc_ok) / len(cites)) if cites else None,
             "cite_page_precision": (sum(page_ok) / len(cites)) if cites else None,
             "has_correct_cite_doc": any(doc_ok), "has_correct_cite_page": any(page_ok)}
@@ -296,6 +299,8 @@ def main() -> int:
     parser.add_argument("--score-only", action="store_true", help="do not call the system; re-score saved records")
     parser.add_argument("--price-in", type=float, default=DEFAULT_PRICE_IN)
     parser.add_argument("--price-out", type=float, default=DEFAULT_PRICE_OUT)
+    parser.add_argument("--citation-page-base", type=int, choices=(0, 1), required=True,
+                        help="page numbering the API returns in citations: 0 (baseline code) or 1 (after the fix)")
     args = parser.parse_args()
 
     questions = [q for q in load_questions() if not args.ids or q["id"] in args.ids]
@@ -328,7 +333,7 @@ def main() -> int:
                "usage": record["usage"], "timings": record["timings"]}
         if question["type"] == "answerable":
             row.update(retrieval_metrics(question, record))
-            row.update(citation_metrics(question, record))
+            row.update(citation_metrics(question, record, args.citation_page_base))
         row["judge"] = judge_record(question, record)
         scored.append(row)
         print(f"judged {question['id']}: {row['judge']}", flush=True)

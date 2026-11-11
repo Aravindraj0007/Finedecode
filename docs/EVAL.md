@@ -14,8 +14,11 @@ python eval/verify_gold.py                      # gold evidence must be on the s
 QDRANT_PATH=.eval/qdrant_<run> python scripts/ingest_all.py
 
 # 3. Run and score (resumable; per-question records in .eval/runs/<run>.jsonl)
-QDRANT_PATH=.eval/qdrant_<run> python eval/run_eval.py --run <run>
+QDRANT_PATH=.eval/qdrant_<run> python eval/run_eval.py --run <run> --citation-page-base 1
 ```
+
+`--citation-page-base` is the page numbering the API returns in citations:
+0 for the baseline code, 1 after the generation fix, which returns the page a reader sees.
 
 The summary is written to `eval/results/<run>.json`.
 
