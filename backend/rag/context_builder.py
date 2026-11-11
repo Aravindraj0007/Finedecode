@@ -89,13 +89,14 @@ def build_context(
                 {
                     "rank": int,
                     "score": float,
+                    "rerank_score": float | None,
                     "institution": str,
                     "source_type": str,
                     "source": str,
                     "document_name": str,
                     "document_type": str,
                     "category": str,
-                    "page": int,
+                    "page": int,       # 0-based, as stored at ingestion
                     "parent_id": str,
                     "child_id": str,
                     "parent_text": str,
@@ -118,7 +119,7 @@ def build_context(
             "invalid_results": int,
             "parent_child_valid_count": int,
             "parent_child_invalid_count": int,
-            "formatted_context": str,   # ready for Llama prompt injection
+            "formatted_context": str,   # one block per unique parent, 1-based pages
         }
     """
     child_results   = restored_results.get("child_results", [])
@@ -149,6 +150,7 @@ def build_context(
         sources.append({
             "rank":              result.get("rank", 0),
             "score":             result.get("score", 0.0),
+            "rerank_score":      result.get("rerank_score"),  # None if not reranked
             "institution":       result.get("institution", ""),
             "source_type":       result.get("source_type", ""),
             "source":            result.get("source", ""),
@@ -181,7 +183,8 @@ def build_context(
     # ------------------------------------------------------------------
     # Build formatted string context for Llama prompt injection
     # ------------------------------------------------------------------
-    formatted = _build_formatted_string(query, sources, max_chars)
+    # The question is not included here; the prompt builder adds it separately.
+    formatted = _build_formatted_string(sources, max_chars)
 
     logger.info(
         "[build_context] Built context: %d sources, %d unique parents, ~%d chars",
@@ -200,68 +203,70 @@ def build_context(
     }
 
 
+def display_page(page: int | str | None) -> int | str | None:
+    """Convert a stored 0-based page index into the 1-based page a reader sees.
+
+    Ingestion stores pages 0-based; prompts and API citations use the human
+    (PDF viewer) page number, i.e. page + 1.
+    """
+    try:
+        return int(page) + 1
+    except (TypeError, ValueError):
+        return page
+
+
 def _build_formatted_string(
-    query: str,
     sources: list[dict],
     max_chars: int,
 ) -> str:
     """
-    Build the formatted evidence context string for Llama prompt injection.
+    Build the evidence text the LLM reads (one block per unique parent).
+
+    Several retrieved children often share one parent chunk; repeating that
+    parent text wastes context, so each parent is shown once, in the order of
+    its best-ranked child. Only the metadata the model needs to cite is kept.
 
     Args:
-        query    : The user's original question.
         sources  : List of source dicts from build_context().
         max_chars: Maximum character count for the output.
 
     Returns:
         A multi-line string with numbered SOURCE blocks.
     """
-    lines = [
-        "RETRIEVED KNOWLEDGE CONTEXT",
-        f"Query: {query}",
-        "=" * 60,
-    ]
-    total_chars = sum(len(l) for l in lines)
-    included = 0
+    unique_sources: list[dict] = []
+    seen: set = set()
+    for source in sorted(sources, key=lambda s: s.get("rank", 0)):
+        key = source.get("parent_id") or (
+            source.get("institution"), source.get("document_name"),
+            source.get("page"), source.get("parent_text"),
+        )
+        if key not in seen:
+            seen.add(key)
+            unique_sources.append(source)
 
-    for source in sources:
-        block_lines = [
-            f"\nSOURCE {source['rank']}",
-            "-" * 40,
-            f"Institution  : {source.get('institution', 'N/A')}",
-            f"Document     : {source.get('document_name', 'N/A')}",
-            f"Category     : {source.get('category', 'N/A')}",
-            f"Page         : {source.get('page', 'N/A')}",
-            f"Score        : {source.get('score', 0.0):.4f}",
-            f"Parent ID    : {source.get('parent_id', 'N/A')}",
-            f"Child ID     : {source.get('child_id', 'N/A')}",
-            "",
-            "PARENT CONTEXT:",
+    blocks: list[str] = []
+    total_chars = 0
+    for number, source in enumerate(unique_sources, 1):
+        block = "\n".join([
+            f"SOURCE {number}",
+            f"Institution: {source.get('institution', 'N/A')}",
+            f"Document: {source.get('document_name', 'N/A')}",
+            f"Page: {display_page(source.get('page', 0))}",
+            "Text:",
             source.get("parent_text", "").strip(),
-            "",
-            "MATCHED CHILD:",
-            source.get("child_text", "").strip(),
-            "-" * 40,
-        ]
-        block_str   = "\n".join(block_lines)
-        block_chars = len(block_str)
-
-        if total_chars + block_chars > max_chars:
-            remaining = len(sources) - included
-            lines.append(
-                f"\n[Context truncated: {remaining} additional source(s) omitted]"
-            )
+        ])
+        if total_chars + len(block) > max_chars:
+            omitted = len(unique_sources) - len(blocks)
+            blocks.append(f"[Context truncated: {omitted} additional source(s) omitted]")
             logger.info(
                 "[build_context] Formatted string truncated at source %d/%d",
-                included, len(sources),
+                len(blocks) - 1, len(unique_sources),
             )
             break
+        blocks.append(block)
+        total_chars += len(block)
 
-        lines.append(block_str)
-        total_chars += block_chars
-        included    += 1
-
-    return "\n".join(lines)
+    return "\n\n".join(blocks)
 
 
 # =============================================================================
