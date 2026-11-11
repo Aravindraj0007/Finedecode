@@ -41,7 +41,7 @@ FOLDER_TO_INSTITUTION: dict[str, str] = {
 # Institutions listed here are classified with source_type = "regulator"
 # instead of "bank".  RBI is a regulatory body, not a bank.
 # ---------------------------------------------------------------------------
-REGULATOR_SOURCES: set[str] = set()
+REGULATOR_SOURCES: set[str] = {"RBI"}
 
 
 class Settings(BaseSettings):
