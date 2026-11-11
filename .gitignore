@@ -129,3 +129,6 @@ frontend/models/
 models/bge-m3/
 models/reranker/
 frontend/models/
+
+# Evaluation artefacts (local indexes, raw run outputs)
+.eval/
