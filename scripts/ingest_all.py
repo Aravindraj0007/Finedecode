@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from backend.ingestion.ingest_pipeline import ingest_document  # noqa: E402
-from backend.rag.qdrant_manager import delete_collection  # noqa: E402
+from backend.retrieval.qdrant_store import delete_collection  # noqa: E402
 from config import settings  # noqa: E402
 
 

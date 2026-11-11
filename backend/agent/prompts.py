@@ -1,7 +1,7 @@
 """Prompts for the agent's own LLM calls (analyse, rewrite, verify).
 
-Answer generation keeps using backend/llm/prompts.py through the response
-agent. As there, user text and retrieved text only ever go in the user
+Answer generation keeps using backend/generation/prompts.py through
+answer.run_response. As there, user text and retrieved text only ever go in the user
 message, inside tags, and the model is told to treat them as data.
 """
 

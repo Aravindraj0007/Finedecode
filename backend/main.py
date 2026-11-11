@@ -66,7 +66,7 @@ app = FastAPI(
         "Agentic AI-powered Banking Knowledge Assistant. "
         "Answers customer queries using official banking documents "
         "through a Retrieval-Augmented Generation (RAG) pipeline "
-        "with parent-child retrieval and Llama-3.3-70b-versatile."
+        "with parent-child retrieval, cross-encoder reranking and cited answers."
     ),
     version="2.0.0",
 )

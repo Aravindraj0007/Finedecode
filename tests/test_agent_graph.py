@@ -1,6 +1,6 @@
 """Offline tests for the LangGraph agent (backend/agent).
 
-The LLM, retrieval and response agents are all mocked: no models, no network.
+The LLM, retrieval and answer steps are all mocked: no models, no network.
 Graph tests need an importable LangGraph; node-level tests do not.
 """
 
@@ -22,9 +22,9 @@ except Exception as exc:  # noqa: BLE001 - e.g. an incompatible langgraph-checkp
 
 needs_langgraph = unittest.skipIf(LANGGRAPH_ERROR is not None, f"LangGraph not importable: {LANGGRAPH_ERROR!r}")
 
-LLM = "backend.llm.llama_api_client.generate_response"
-RETRIEVAL = "backend.agents.retrieval_agent.run_retrieval"
-RESPONSE = "backend.agents.response_agent.run_response"
+LLM = "backend.generation.llm_client.generate_response"
+RETRIEVAL = "backend.retrieval.search.run_retrieval"
+RESPONSE = "backend.generation.answer.run_response"
 
 QUERY = "What is the MAB for an SBI savings account?"
 SEARCH = "SBI savings account monthly average balance requirement"
@@ -60,7 +60,7 @@ SUPPORTED = {"supported": True, "unsupported_claims": []}
 
 
 def run(query: str = QUERY, query_type: str = "query_only") -> dict:
-    return graph.run_agent(query, collection_name="bank_knowledge", filters=None, query_type=query_type)
+    return graph.run_agent(query, collection_name="bank_knowledge", document_name=None, query_type=query_type)
 
 
 def nodes(result: dict) -> list[str]:
@@ -112,7 +112,7 @@ class AgentGraphTests(unittest.TestCase):
                 patch(RESPONSE, return_value=ANSWER) as response:
             result = run()
 
-        retrieval.assert_called_once_with(SEARCH, collection_name="bank_knowledge", filters=None)
+        retrieval.assert_called_once_with(SEARCH, collection_name="bank_knowledge", document_name=None)
         self.assertEqual(response.call_args.kwargs["query"], QUERY)  # original, not the rewrite
         self.assertEqual(nodes(result), ["analyse_query", "retrieve", "grade_evidence", "generate", "verify_answer"])
         self.assertEqual(result["answer"], ANSWER["answer"])

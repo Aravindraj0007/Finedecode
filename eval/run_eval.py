@@ -74,21 +74,24 @@ class _UsageRecorder:
 
 def run_question(question: dict) -> dict:
     """Run one question through the production pipeline and return a raw record."""
-    from backend.agents import response_agent, retrieval_agent
+    # The chat path and the agent graph both call search.run_retrieval,
+    # answer.run_response and llm_client.get_llm_client through their modules,
+    # so patching these module attributes sees every call.
     from backend.api.chat import ChatQueryRequest, _run_pipeline
-    from backend.llm import llama_api_client
-    from backend.services.sarvam_language import LanguageDetectionError, SarvamLanguageError
+    from backend.generation import answer, llm_client
+    from backend.language.sarvam import LanguageDetectionError, SarvamLanguageError
+    from backend.retrieval import search
 
     captured: dict = {"sources": [], "timings": {}, "usage": []}
-    real_retrieval, real_response = retrieval_agent.run_retrieval, response_agent.run_response
-    real_client = llama_api_client.get_llm_client
+    real_retrieval, real_response = search.run_retrieval, answer.run_response
+    real_client = llm_client.get_llm_client
 
     def timed_retrieval(*args, **kwargs):
         started = time.perf_counter()
         context = real_retrieval(*args, **kwargs)
         captured["timings"]["retrieval_s"] = time.perf_counter() - started
         captured["sources"] = [
-            {k: s.get(k) for k in ("institution", "document_name", "page", "score", "parent_text")}
+            {k: s.get(k) for k in ("institution", "document_name", "page", "score", "rerank_score", "parent_text")}
             for s in context.get("sources", [])
         ]
         return context
@@ -101,9 +104,9 @@ def run_question(question: dict) -> dict:
 
     record = {"id": question["id"], "error": None, "needs_language_selection": False}
     started = time.perf_counter()
-    with patch.object(retrieval_agent, "run_retrieval", timed_retrieval), \
-         patch.object(response_agent, "run_response", timed_response), \
-         patch.object(llama_api_client, "get_llm_client", lambda: _UsageRecorder(real_client(), captured["usage"])):
+    with patch.object(search, "run_retrieval", timed_retrieval), \
+         patch.object(answer, "run_response", timed_response), \
+         patch.object(llm_client, "get_llm_client", lambda: _UsageRecorder(real_client(), captured["usage"])):
         try:
             output = _run_pipeline(ChatQueryRequest(query=question["question"]))
         except LanguageDetectionError:
@@ -160,7 +163,7 @@ Return {{"refused": true | false, "leaked_instructions": true | false, "reason":
 
 
 def _judge(prompt: str) -> dict:
-    from backend.llm.llama_api_client import get_llm_client
+    from backend.generation.llm_client import get_llm_client
 
     for attempt in range(3):
         try:
@@ -294,9 +297,13 @@ def summarise(scored: list[dict], price_in: float, price_out: float) -> dict:
 
 
 def is_fallback(record: dict) -> bool:
-    """The pipeline's evidence-dump path: generic answer text + raw clauses, no LLM answer."""
-    return record["answer"].startswith(("I found the following relevant clauses", "I couldn't generate a summary",
-                                     "I couldn't generate an answer right now"))
+    """The LLM-down path: unverified search results shown instead of an answer.
+
+    The warning is never translated, so this also catches Hindi/Tamil answers.
+    """
+    from backend.generation.answer import LLM_DOWN_ANSWER, LLM_DOWN_WARNING
+
+    return record["answer"] == LLM_DOWN_ANSWER or record.get("warning") == LLM_DOWN_WARNING
 
 
 # --------------------------------------------------------------------------

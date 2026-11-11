@@ -8,7 +8,7 @@ import base64
 from types import SimpleNamespace
 import unittest
 
-from backend.services import sarvam_language as sarvam
+from backend.language import sarvam
 
 
 class _FakeText:

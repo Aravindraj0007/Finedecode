@@ -1,7 +1,7 @@
 # FinDecode agent (`AGENT_MODE`)
 
-`backend/agent/` wraps the existing pipeline (retrieval agent, then response
-agent) in a small LangGraph `StateGraph`. It adds three cheap decisions around
+`backend/agent/` wraps the existing pipeline (`search.run_retrieval`, then
+`answer.run_response`) in a small LangGraph `StateGraph`. It adds three cheap decisions around
 the expensive steps: analysing the question first, retrying retrieval once
 when the evidence looks weak, and checking the answer claim by claim.
 
@@ -31,7 +31,7 @@ Every node is a plain function: it reads the state and returns only the keys
 it changes. `trace` and `llm_calls` use an `operator.add` reducer, so each node
 appends its own entry.
 
-`run_agent(query, *, collection_name, filters, query_type)` returns the same
+`run_agent(query, *, collection_name, document_name, query_type)` returns the same
 dict as `run_response` plus:
 
 | Key | Meaning |
@@ -45,10 +45,10 @@ dict as `run_response` plus:
 | Node | What it does | LLM? |
 |---|---|---|
 | `analyse_query` | Returns `{in_scope, needs_clarification, clarifying_question, search_query}`. Refuses clearly off-topic questions (sports, trivia). Asks a question back only when a key subject is missing, e.g. "what are the charges?". Never asks for uploaded-document questions, because the document supplies the subject. Otherwise it rewrites the question as a self-contained search query and expands abbreviations (MAB -> monthly average balance). The **original** question is still what gets answered. | 1 call |
-| `retrieve` | `retrieval_agent.run_retrieval(search_query, ...)`: bank detection, bank+RBI filter, vector search, rerank to top 5. | no (embedding + rerank) |
+| `retrieve` | `search.run_retrieval(search_query, ...)`: bank detection, bank+RBI filter, vector search, rerank to top 5. | no (embedding + rerank) |
 | `grade_evidence` | Evidence is weak if there are no sources, or the top rerank score is below `AGENT_WEAK_EVIDENCE_SCORE` (default 0.2). If there are no rerank scores (reranker off), it is weak when no content word of the query appears in the retrieved text. | no |
 | `rewrite_query` | Writes one alternative query in different terms, such as the formal wording in bank policies ("non-maintenance charges"). It runs **at most once**. | 1 call |
-| `generate` | `response_agent.run_response(original_query, context, query_type)`: JSON answer with `answer_found`, citations checked word-for-word against the retrieved text, and the existing refusal paths. | 1 call |
+| `generate` | `answer.run_response(original_query, context, query_type)`: JSON answer with `answer_found`, citations checked word-for-word against the retrieved text, and the existing refusal paths. | 1 call |
 | `verify_answer` | Checks the answer against the cited clauses and the retrieved evidence. Returns `{supported, unsupported_claims}`. | 1 call |
 
 ### Verification rule
@@ -104,8 +104,8 @@ Why each call might earn its place:
   the case where the fixed pipeline either refuses or answers from poor
   evidence.
 - **verify_answer** pays for faithfulness: it catches answers whose citations
-  are valid but whose text is not supported by them. If the eval shows the
-  response agent's word-for-word citation check already catches nearly all of
+  are valid but whose text is not supported by them. If the eval shows
+  `run_response`'s word-for-word citation check already catches nearly all of
   these, this call should be removed first.
 
 ## Failure behaviour
@@ -117,13 +117,14 @@ The agent never blocks an answer because one of its own steps failed:
 | `analyse_query` LLM error or bad JSON | proceed with the original query (trace: `fallback: original query`) |
 | rewrite is empty or drops a bank name | keep the original query |
 | `rewrite_query` LLM error or no new query | skip the retry and generate from the current evidence |
-| still weak after the retry | generate anyway. The response agent can answer "not found", and `MIN_RERANK_SCORE`, if set, refuses inside it. The agent never refuses on score alone. |
-| `generate` LLM down | unchanged response-agent behaviour: unverified clauses plus a warning; verification is skipped |
+| still weak after the retry | generate anyway. `run_response` can answer "not found", and `MIN_RERANK_SCORE`, if set, refuses inside it. The agent never refuses on score alone. |
+| `generate` LLM down | unchanged `run_response` behaviour: unverified clauses plus a warning; verification is skipped |
 | `verify_answer` LLM error or bad JSON | keep the answer (its citations are already checked word-for-word) |
 | retrieval raises | propagates to the API's 503 handler, as in the fixed pipeline |
 
 `run_retrieval` and `run_response` are called through their modules
-(`retrieval_agent.run_retrieval`). The eval harness patches those module
+(`search.run_retrieval`, `answer.run_response`), exactly as `backend/api/chat.py`
+does. The eval harness patches those module
 attributes to capture sources and timings, so it still sees every call. On a
 retry it records the **last** retrieval, which is also the evidence the answer
 is generated from.

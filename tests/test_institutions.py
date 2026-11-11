@@ -2,7 +2,7 @@
 
 import unittest
 
-from backend.rag.query_parser import detect_institutions
+from backend.retrieval.institutions import detect_institutions
 
 
 class DetectInstitutionsTests(unittest.TestCase):

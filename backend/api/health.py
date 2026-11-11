@@ -25,20 +25,18 @@ from typing import Any
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
+from backend.generation import llm_client
 from config import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
-# Default LLM_API_KEY value in config.py, i.e. "not configured".
-LLM_PLACEHOLDER_KEY = "your_groq_api_key_here"
 
 
 def _check_qdrant() -> dict[str, Any]:
     """List collections and report on the bank collection."""
     collection = settings.QDRANT_BANK_COLLECTION
     try:
-        from backend.rag.qdrant_manager import get_qdrant_client
+        from backend.retrieval.qdrant_store import get_qdrant_client
 
         client = get_qdrant_client()
         names = {item.name for item in client.get_collections().collections}
@@ -65,15 +63,13 @@ def _model_status(module_name: str) -> str:
 
 def _llm_configured() -> bool:
     key = settings.LLM_API_KEY.strip()
-    return bool(key) and key != LLM_PLACEHOLDER_KEY
+    return bool(key) and key != llm_client.PLACEHOLDER_KEY
 
 
 def _ping_llm() -> bool:
     """Make a 1-token completion; only used for ?deep=true."""
     try:
-        from backend.llm.llama_api_client import get_llm_client
-
-        get_llm_client().chat.completions.create(
+        llm_client.get_llm_client().chat.completions.create(
             model=settings.LLM_MODEL_NAME,
             messages=[{"role": "user", "content": "ping"}],
             max_tokens=1,
@@ -105,7 +101,7 @@ def health_check(
             "api": "ok",
             "qdrant": qdrant,
             "embedding": _model_status("backend.ingestion.embedder"),
-            "reranker": _model_status("backend.rag.reranker"),
+            "reranker": _model_status("backend.retrieval.reranker"),
             "llm": _check_llm(deep),
         },
     }

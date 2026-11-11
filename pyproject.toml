@@ -87,7 +87,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Known findings in existing code, kept visible here rather than silenced inline.
 # TODO: fix in the owning branch and remove each entry.
-"backend/services/sarvam_language.py" = ["B023"]    # lambda called within the same loop iteration: false positive
+"backend/language/sarvam.py" = ["B023"]             # lambda called within the same loop iteration: false positive
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

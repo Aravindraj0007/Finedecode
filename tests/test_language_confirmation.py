@@ -8,14 +8,14 @@ from fastapi.testclient import TestClient
 
 from backend.api.chat import ChatQueryRequest, _run_pipeline
 from backend.main import app
-from backend.services.sarvam_language import LANGUAGE_PROMPT, LanguageDetectionError
+from backend.language.sarvam import LANGUAGE_PROMPT, LanguageDetectionError
 
 
 class LanguageConfirmationTests(unittest.TestCase):
     @patch("backend.api.chat.prepare_voice_input")
     @patch("backend.api.chat.localize_answer", side_effect=lambda answer, _language: answer)
-    @patch("backend.agents.response_agent.run_response")
-    @patch("backend.agents.retrieval_agent.run_retrieval")
+    @patch("backend.generation.answer.run_response")
+    @patch("backend.retrieval.search.run_retrieval")
     def test_confirmed_transcript_skips_a_second_speech_request(
         self,
         run_retrieval,
@@ -50,10 +50,10 @@ class LanguageConfirmationTests(unittest.TestCase):
         ) as prepare_voice_input, patch(
             "backend.api.chat.localize_answer", side_effect=lambda answer, _language: answer
         ), patch(
-            "backend.agents.retrieval_agent.run_retrieval",
+            "backend.retrieval.search.run_retrieval",
             return_value={"formatted_context": "source", "sources": []},
         ), patch(
-            "backend.agents.response_agent.run_response",
+            "backend.generation.answer.run_response",
             return_value={
                 "answer": "Answer from retrieved evidence.",
                 "citations": [],

@@ -7,7 +7,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend.main import app
-from backend.services.sarvam_language import SarvamLanguageError
+from backend.language.sarvam import SarvamLanguageError
 
 RESPONSE = {
     "answer": "Answer from retrieved evidence.",
@@ -23,9 +23,9 @@ class ChatTimingsAndErrorsTests(unittest.TestCase):
 
     def test_successful_query_reports_stage_timings(self):
         with patch("backend.api.chat.localize_answer", side_effect=lambda answer, _language: answer), patch(
-            "backend.agents.retrieval_agent.run_retrieval",
+            "backend.retrieval.search.run_retrieval",
             return_value={"formatted_context": "source", "sources": []},
-        ), patch("backend.agents.response_agent.run_response", return_value=RESPONSE), self.assertLogs(
+        ), patch("backend.generation.answer.run_response", return_value=RESPONSE), self.assertLogs(
             "backend.api.chat", level=logging.INFO
         ) as logs:
             response = self.client.post("/api/chat/query", json={"query": "What is the minimum balance?"})

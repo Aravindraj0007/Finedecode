@@ -259,27 +259,36 @@ FinDecode/
 │   │   ├── upload.py                      #     File upload endpoints
 │   │   └── health.py                      #     Health check endpoint
 │   │
-│   ├── agents/                            #   Agent modules
-│   │   ├── retrieval_agent.py             #     Retrieval Agent (parent-child search)
-│   │   └── response_agent.py              #     Response Agent (answer + citations)
+│   ├── agent/                             #   Optional LangGraph agent (AGENT_MODE)
+│   │   ├── graph.py                       #     analyse -> retrieve -> grade -> generate -> verify
+│   │   └── prompts.py                     #     Prompts for the agent's own LLM calls
+│   │
+│   ├── retrieval/                         #   Finding the evidence
+│   │   ├── search.py                      #     run_retrieval: bank scoping, Qdrant search, rerank
+│   │   ├── institutions.py                #     Which banks / RBI a question names
+│   │   ├── filters.py                     #     Qdrant payload filters
+│   │   ├── qdrant_store.py                #     Embedded Qdrant client & collections
+│   │   ├── reranker.py                    #     Cross-encoder reranker
+│   │   └── context.py                     #     Sources + SOURCE blocks for the LLM
+│   │
+│   ├── generation/                        #   Writing the cited answer
+│   │   ├── answer.py                      #     run_response: LLM JSON answer + citation checks
+│   │   ├── prompts.py                     #     Answer prompts and build_prompt
+│   │   ├── llm_client.py                  #     OpenAI-compatible client (Groq), JSON parsing
+│   │   └── usage.py                       #     Per-request token / latency totals
+│   │
+│   ├── language/                          #   Multilingual input/output
+│   │   └── sarvam.py                      #     Sarvam translation, STT, TTS
+│   │
+│   ├── guardrails/                        #   Upload PII redaction, injection screening
 │   │
 │   ├── ingestion/                         #   Document ingestion pipeline
 │   │   ├── pdf_loader.py                  #     PDF text extraction (PyPDFLoader)
 │   │   ├── metadata.py                    #     Metadata generation
+│   │   ├── dates.py                       #     Effective-date detection
 │   │   ├── chunker.py                     #     Parent-child chunking
 │   │   ├── embedder.py                    #     BAAI/bge-m3 embedding generation
 │   │   └── ingest_pipeline.py             #     Full pipeline orchestrator
-│   │
-│   ├── rag/                               #   Retrieval-Augmented Generation
-│   │   ├── parent_child_retriever.py      #     Parent-child retrieval strategy
-│   │   ├── metadata_filter.py             #     Metadata-based filtering
-│   │   ├── context_builder.py             #     Context assembly from chunks
-│   │   ├── prompt_builder.py              #     LLM prompt construction
-│   │   └── qdrant_manager.py              #     Qdrant client & collection mgmt
-│   │
-│   ├── llm/                               #   Large Language Model integration
-│   │   ├── llama_api_client.py            #     Llama-3.3-70b API client
-│   │   └── prompts.py                     #     System prompt templates
 │   │
 │   ├── uploads/                           #   Uploaded file storage
 │   │   └── session_documents/             #     Session-specific uploads

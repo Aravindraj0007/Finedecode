@@ -12,7 +12,7 @@ from langchain_core.documents import Document
 from qdrant_client import QdrantClient
 
 from backend.ingestion import ingest_pipeline
-from backend.rag import qdrant_manager
+from backend.retrieval import qdrant_store
 
 COLLECTION = "test_collection"
 DIM = 4
@@ -50,7 +50,7 @@ class IngestPipelineTests(unittest.TestCase):
     def setUp(self) -> None:
         self.client = QdrantClient(":memory:")
         patches = [
-            patch.object(qdrant_manager, "_client", self.client),
+            patch.object(qdrant_store, "_client", self.client),
             patch.object(ingest_pipeline, "get_vector_dimension", return_value=DIM),
             patch.object(ingest_pipeline, "embed_texts", side_effect=_fake_embed),
         ]
@@ -115,14 +115,14 @@ class IngestPipelineTests(unittest.TestCase):
 
 class DeleteDocumentPointsTests(unittest.TestCase):
     def test_missing_collection_is_a_no_op(self) -> None:
-        with patch.object(qdrant_manager, "_client", QdrantClient(":memory:")):
-            qdrant_manager.delete_document_points("does_not_exist", "SBI", "x.pdf")
+        with patch.object(qdrant_store, "_client", QdrantClient(":memory:")):
+            qdrant_store.delete_document_points("does_not_exist", "SBI", "x.pdf")
 
     def test_only_matching_institution_and_document_are_deleted(self) -> None:
         client = QdrantClient(":memory:")
-        with patch.object(qdrant_manager, "_client", client):
-            qdrant_manager.create_collection(COLLECTION, vector_size=DIM)
-            qdrant_manager.upsert_vectors(
+        with patch.object(qdrant_store, "_client", client):
+            qdrant_store.create_collection(COLLECTION, vector_size=DIM)
+            qdrant_store.upsert_vectors(
                 COLLECTION,
                 ids=["a", "b", "c"],
                 vectors=_fake_embed(["a", "b", "c"]),
@@ -132,7 +132,7 @@ class DeleteDocumentPointsTests(unittest.TestCase):
                     {"institution": "SBI", "document_name": "y.pdf"},
                 ],
             )
-            qdrant_manager.delete_document_points(COLLECTION, "SBI", "x.pdf")
+            qdrant_store.delete_document_points(COLLECTION, "SBI", "x.pdf")
             left = {(p["institution"], p["document_name"]) for p in _all_payloads(client)}
         self.assertEqual(left, {("HDFC", "x.pdf"), ("SBI", "y.pdf")})
 

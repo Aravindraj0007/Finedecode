@@ -3,8 +3,8 @@
 import unittest
 from unittest.mock import patch
 
-from backend.agents.response_agent import _is_no_evidence_answer, _verified_citations
-from backend.rag.reranker import rerank_results
+from backend.generation.answer import _is_no_evidence_answer, _verified_citations
+from backend.retrieval.reranker import rerank_results
 
 
 class _FakeCrossEncoder:
@@ -21,7 +21,7 @@ class RerankingAndCitationTests(unittest.TestCase):
             {"payload": {"child_text": "second"}, "score": 0.80},
             {"payload": {"child_text": "third"}, "score": 0.70},
         ]
-        with patch("backend.rag.reranker.get_reranker_model", return_value=model):
+        with patch("backend.retrieval.reranker.get_reranker_model", return_value=model):
             selected = rerank_results("query", results, top_n=2)
         self.assertEqual([item["payload"]["child_text"] for item in selected], ["second", "third"])
         self.assertEqual([item["rerank_score"] for item in selected], [0.9, 0.4])

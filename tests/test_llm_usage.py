@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from backend.llm import llama_api_client, usage
+from backend.generation import llm_client, usage
 
 
 def _fake_client(usage_fields: dict | None):
@@ -72,13 +72,13 @@ class GenerateResponseUsageTests(unittest.TestCase):
     def _generate(self, usage_fields: dict | None):
         def run():
             usage.start_request_usage()
-            with patch.object(llama_api_client, "get_llm_client", return_value=_fake_client(usage_fields)):
-                text = llama_api_client.generate_response([{"role": "user", "content": "hi"}])
+            with patch.object(llm_client, "get_llm_client", return_value=_fake_client(usage_fields)):
+                text = llm_client.generate_response([{"role": "user", "content": "hi"}])
             return text, usage.get_request_usage()
         return _in_fresh_context(run)
 
     def test_tokens_are_logged_as_extra_fields_and_accumulated(self):
-        with self.assertLogs(llama_api_client.logger, level=logging.INFO) as logs:
+        with self.assertLogs(llm_client.logger, level=logging.INFO) as logs:
             text, totals = self._generate(
                 {"prompt_tokens": 800, "completion_tokens": 120, "total_tokens": 920}
             )

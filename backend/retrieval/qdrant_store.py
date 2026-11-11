@@ -1,5 +1,5 @@
 # =============================================================================
-# FinDecode - Qdrant Manager
+# FinDecode - Qdrant Store
 # =============================================================================
 # This module manages the Qdrant vector database client, connections,
 # and collection operations. Qdrant runs in embedded (local) mode,
@@ -11,7 +11,6 @@
 #   - Batch upsert child embeddings with their payloads.
 #   - Search for similar vectors (cosine similarity).
 #   - Delete collections for rebuilds.
-#   - Report collection statistics.
 #
 # Collections:
 #   - bank_knowledge       : Pre-indexed official banking documents.
@@ -282,40 +281,6 @@ def search_vectors(
         })
 
     return output
-
-
-def get_collection_info(collection_name: str) -> dict:
-    """
-    Get information about a Qdrant collection.
-
-    Args:
-        collection_name: Name of the collection.
-
-    Returns:
-        A dict with:
-            - "name" (str)          : Collection name
-            - "points_count" (int)  : Number of stored points
-            - "vector_size" (int)   : Dimension of stored vectors
-            - "exists" (bool)       : Whether the collection exists
-    """
-    client = get_qdrant_client()
-
-    existing = [c.name for c in client.get_collections().collections]
-    if collection_name not in existing:
-        return {
-            "name": collection_name,
-            "points_count": 0,
-            "vector_size": 0,
-            "exists": False,
-        }
-
-    info = client.get_collection(collection_name)
-    return {
-        "name": collection_name,
-        "points_count": info.points_count,
-        "vector_size": info.config.params.vectors.size,
-        "exists": True,
-    }
 
 
 def delete_collection(collection_name: str) -> None:

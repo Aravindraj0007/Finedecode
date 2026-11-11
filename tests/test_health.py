@@ -10,13 +10,14 @@ from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
-import backend.rag.qdrant_manager  # noqa: F401 - imported up front so patch targets exist
+import backend.retrieval.qdrant_store  # noqa: F401 - imported up front so patch targets exist
 from backend.api import health
+from backend.generation import llm_client
 from backend.main import app
 from config import settings
 
-QDRANT_CLIENT = "backend.rag.qdrant_manager.get_qdrant_client"
-LLM_CLIENT = "backend.llm.llama_api_client.get_llm_client"
+QDRANT_CLIENT = "backend.retrieval.qdrant_store.get_qdrant_client"
+LLM_CLIENT = "backend.generation.llm_client.get_llm_client"
 
 
 def _fake_qdrant(collection_names: list[str], points_count: int = 0) -> MagicMock:
@@ -85,7 +86,7 @@ class HealthEndpointTests(unittest.TestCase):
 
     def test_placeholder_key_is_not_configured_and_skips_llm_call(self):
         with patch(QDRANT_CLIENT, return_value=_fake_qdrant([])), patch(LLM_CLIENT) as get_llm_client, patch.object(
-            settings, "LLM_API_KEY", health.LLM_PLACEHOLDER_KEY
+            settings, "LLM_API_KEY", llm_client.PLACEHOLDER_KEY
         ):
             body = self.client.get("/api/health/?deep=true").json()
 

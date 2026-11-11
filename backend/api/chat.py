@@ -11,7 +11,9 @@ import time
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from backend.services.sarvam_language import (
+from backend.generation.prompts import DEFAULT_DISCLAIMER, QUERY_ONLY, QUERY_WITH_DOCUMENT
+from backend.generation.usage import get_request_usage, start_request_usage
+from backend.language.sarvam import (
     LANGUAGE_PROMPT,
     LanguageDetectionError,
     PreparedInput,
@@ -22,13 +24,10 @@ from backend.services.sarvam_language import (
     prepare_voice_input,
     text_to_speech,
 )
-from backend.llm.usage import get_request_usage, start_request_usage
-from backend.rag.prompt_builder import QUERY_ONLY, QUERY_WITH_DOCUMENT
 from config import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-DEFAULT_DISCLAIMER = "These are the clauses we found, not a complete review."
 
 
 class ChatQueryRequest(BaseModel):
@@ -96,14 +95,14 @@ def _elapsed_ms(started: float) -> float:
     return round((time.perf_counter() - started) * 1000, 1)
 
 
-def _run_agent_mode(query: str, collection: str, query_type: str, filters: dict | None,
+def _run_agent_mode(query: str, collection: str, query_type: str, document_name: str | None,
                     timings: dict[str, float]) -> dict:
     """Answer through the LangGraph agent and record its stage timings."""
     from backend.agent import run_agent
 
     started = time.perf_counter()
     logger.info("[agent] collection=%s", collection)
-    response = run_agent(query, collection_name=collection, filters=filters, query_type=query_type)
+    response = run_agent(query, collection_name=collection, document_name=document_name, query_type=query_type)
     timings["agent"] = _elapsed_ms(started)
     # Keep the usual retrieval/generation keys (summed over retries) so
     # timings stay comparable with the non-agent pipeline.
@@ -139,37 +138,39 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
     timings["translation"] = _elapsed_ms(started)
     logger.info("[translation] complete", extra={"translation_ms": timings["translation"]})
 
-    from backend.agents.retrieval_agent import run_retrieval
-    from backend.agents.response_agent import run_response
+    # Imported here so the API starts without loading torch / the models.
+    from backend.generation import answer
+    from backend.retrieval import search
 
     # A question about an uploaded file searches only that file; everything
     # else searches the bank knowledge base.
-    if request.document_name:
+    document_name = request.document_name
+    if document_name:
         collection, query_type = settings.QDRANT_UPLOADED_COLLECTION, QUERY_WITH_DOCUMENT
-        filters = {"document_name": request.document_name}
     else:
-        collection, query_type, filters = settings.QDRANT_BANK_COLLECTION, QUERY_ONLY, None
+        collection, query_type = settings.QDRANT_BANK_COLLECTION, QUERY_ONLY
 
     if settings.AGENT_MODE:
-        response = _run_agent_mode(prepared.english_text, collection, query_type, filters, timings)
+        response = _run_agent_mode(prepared.english_text, collection, query_type, document_name, timings)
     else:
         retrieval_started = time.perf_counter()
         logger.info("[retrieval] collection=%s", collection)
-        context = run_retrieval(prepared.english_text, collection_name=collection, filters=filters)
+        # Called through the modules so eval/run_eval.py can patch them.
+        context = search.run_retrieval(prepared.english_text, collection_name=collection, document_name=document_name)
         timings["retrieval"] = _elapsed_ms(retrieval_started)
         logger.info("[retrieval] complete", extra={"retrieval_ms": timings["retrieval"]})
         generation_started = time.perf_counter()
         logger.info("[generation] generating cited response")
-        response = run_response(query=prepared.english_text, context=context, query_type=query_type)
+        response = answer.run_response(query=prepared.english_text, context=context, query_type=query_type)
         timings["generation"] = _elapsed_ms(generation_started)
         logger.info("[generation] complete", extra={"generation_ms": timings["generation"]})
 
     localisation_started = time.perf_counter()
     logger.info("[translation] localizing answer language=%s", prepared.original_language)
-    answer = localize_answer(response["answer"], prepared.original_language)
+    localized = localize_answer(response["answer"], prepared.original_language)
     timings["localisation"] = _elapsed_ms(localisation_started)
     result = {
-        "answer": answer,
+        "answer": localized,
         "citations": response["citations"],
         "disclaimer": response.get("disclaimer", DEFAULT_DISCLAIMER),
         "model": response["model"],
@@ -180,13 +181,13 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
         "timings_ms": timings,
         "needs_clarification": response.get("needs_clarification", False),
         # The answer IS the question; use the localised copy.
-        "clarifying_question": answer if response.get("needs_clarification") else None,
+        "clarifying_question": localized if response.get("needs_clarification") else None,
         "agent_trace": response.get("agent_trace"),
     }
     if request.include_audio_response:
         speech_started = time.perf_counter()
         logger.info("[translation] generating spoken response")
-        result["audio_base64"] = base64.b64encode(text_to_speech(answer, prepared.original_language)).decode("ascii")
+        result["audio_base64"] = base64.b64encode(text_to_speech(localized, prepared.original_language)).decode("ascii")
         result["audio_content_type"] = "audio/wav"
         timings["speech"] = _elapsed_ms(speech_started)
     timings["total"] = _elapsed_ms(started)

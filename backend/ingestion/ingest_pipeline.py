@@ -8,7 +8,7 @@
 #   Step 2 : Chunk   → Create parent-child hierarchy (chunker.py)
 #   Step 3 : Validate→ Verify parent-child relationships (chunker.py)
 #   Step 4 : Embed   → Generate BAAI/bge-m3 embeddings (embedder.py)
-#   Step 5 : Store   → Batch upsert to Qdrant (qdrant_manager.py)
+#   Step 5 : Store   → Batch upsert to Qdrant (qdrant_store.py)
 #
 # This pipeline processes ONE document at a time.  scripts/ingest_all.py
 # calls it for each PDF under RAW_DATA_DIR; the upload API calls it for
@@ -18,7 +18,7 @@
 #   - backend.ingestion.pdf_loader     : PDF text extraction
 #   - backend.ingestion.chunker        : Parent-child chunking + validation
 #   - backend.ingestion.embedder       : BAAI/bge-m3 embedding generation
-#   - backend.rag.qdrant_manager       : Qdrant storage operations
+#   - backend.retrieval.qdrant_store       : Qdrant storage operations
 #   - config                           : All configuration settings
 # =============================================================================
 
@@ -37,7 +37,7 @@ from backend.ingestion.dates import extract_effective_date
 from backend.ingestion.embedder import embed_texts, get_vector_dimension
 from backend.guardrails.injection import neutralise_injections
 from backend.guardrails.pii import redact_pii
-from backend.rag.qdrant_manager import (
+from backend.retrieval.qdrant_store import (
     create_collection,
     delete_document_points,
     upsert_vectors,

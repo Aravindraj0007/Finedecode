@@ -9,18 +9,18 @@
        generate --> verify_answer --> END
 
 Each node is a plain function: it reads the state and returns only the keys
-it changes. The existing retrieval and response agents do the heavy lifting;
-the graph adds three cheap LLM decisions around them (see docs/AGENT.md).
+it changes. search.run_retrieval and answer.run_response do the heavy
+lifting; the graph adds three cheap LLM decisions around them (see
+docs/AGENT.md).
 
 Retrieval and generation are called through their modules
-(retrieval_agent.run_retrieval, not an imported name) so code that patches
-those module attributes, such as eval/run_eval.py and the tests, still sees
-every call.
+(search.run_retrieval, not an imported name) so code that patches those
+module attributes, such as eval/run_eval.py and the tests, still sees every
+call.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import operator
 import re
@@ -29,10 +29,10 @@ from functools import lru_cache
 from typing import Annotated, Any, TypedDict
 
 from backend.agent import prompts
-from backend.agents import response_agent, retrieval_agent
-from backend.llm import llama_api_client
-from backend.rag.prompt_builder import neutralise_document_tags
-from backend.rag.query_parser import detect_institutions
+from backend.generation import answer, llm_client
+from backend.generation.prompts import DEFAULT_DISCLAIMER, QUERY_ONLY, QUERY_WITH_DOCUMENT, neutralise_document_tags
+from backend.retrieval import search
+from backend.retrieval.institutions import detect_institutions
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ class AgentState(TypedDict, total=False):
     # Inputs
     query: str               # original (English) question; used for the answer
     collection_name: str
-    filters: dict | None
+    document_name: str | None   # set for questions about an uploaded PDF
     query_type: str
     # Working values
     search_query: str        # what retrieval searches for (may be rewritten)
@@ -87,16 +87,11 @@ def _trace(node: str, started: float, decision: str) -> list[dict]:
 
 def _ask_json(system: str, user: str) -> dict[str, Any]:
     """One LLM call that must return a JSON object. Raises on any failure."""
-    raw = llama_api_client.generate_response(
+    raw = llm_client.generate_response(
         messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
         temperature=0.0,  # decisions, not prose: keep them repeatable
     )
-    text = raw.strip()
-    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, flags=re.DOTALL | re.IGNORECASE)
-    parsed = json.loads(fenced.group(1) if fenced else text)
-    if not isinstance(parsed, dict):
-        raise ValueError("LLM did not return a JSON object")
-    return parsed
+    return llm_client.parse_json_object(raw)
 
 
 def _safe_search_query(original: str, candidate: Any) -> str:
@@ -123,11 +118,11 @@ def _content_words(text: str) -> set[str]:
 
 
 def _base_response(answer: str, no_results: bool) -> dict:
-    """Same keys as response_agent results, for answers the agent makes itself."""
+    """Same keys as run_response results, for answers the agent makes itself."""
     return {
         "answer": answer,
         "citations": [],
-        "disclaimer": response_agent.DEFAULT_DISCLAIMER,
+        "disclaimer": DEFAULT_DISCLAIMER,
         "model": settings.LLM_MODEL_NAME,
         "no_results": no_results,
     }
@@ -140,7 +135,7 @@ def analyse_query(state: AgentState) -> dict:
     """Reject off-topic questions, ask about truly ambiguous ones, and write a search query."""
     started = time.perf_counter()
     query = state["query"]
-    is_document_query = state.get("query_type") == "query_with_document"
+    is_document_query = state.get("query_type") == QUERY_WITH_DOCUMENT
     user = prompts.ANALYSE_USER.format(query=query)
     if is_document_query:
         user += prompts.ANALYSE_DOCUMENT_NOTE
@@ -172,8 +167,8 @@ def analyse_query(state: AgentState) -> dict:
 def retrieve(state: AgentState) -> dict:
     """Search with the current search query (bank filtering and reranking happen inside)."""
     started = time.perf_counter()
-    context = retrieval_agent.run_retrieval(
-        state["search_query"], collection_name=state["collection_name"], filters=state.get("filters"),
+    context = search.run_retrieval(
+        state["search_query"], collection_name=state["collection_name"], document_name=state.get("document_name"),
     )
     sources = context.get("sources", [])
     top = _top_rerank_score(sources)
@@ -226,8 +221,8 @@ def generate(state: AgentState) -> dict:
     """Answer the ORIGINAL question from the latest evidence (citations checked inside)."""
     started = time.perf_counter()
     context = state.get("context") or {}
-    response = response_agent.run_response(
-        query=state["query"], context=context, query_type=state.get("query_type", "query_only"),
+    response = answer.run_response(
+        query=state["query"], context=context, query_type=state.get("query_type", QUERY_ONLY),
     )
     # Approximate: run_response calls the LLM whenever there is context, unless
     # the optional MIN_RERANK_SCORE gate skips it.
@@ -274,7 +269,7 @@ def verify_answer(state: AgentState) -> dict:
     claims = [str(c).strip() for c in result.get("unsupported_claims") or [] if str(c).strip()]
     if not supported:
         refused = {**_base_response(NOT_VERIFIED_ANSWER, no_results=True),
-                   "disclaimer": response.get("disclaimer", response_agent.DEFAULT_DISCLAIMER)}
+                   "disclaimer": response.get("disclaimer", DEFAULT_DISCLAIMER)}
         return {"response": refused, "llm_calls": 1,
                 "trace": _trace("verify_answer", started, f"main claim unsupported; refused ({len(claims)} claims)")}
     if claims:
@@ -329,7 +324,7 @@ def build_graph():
     return graph.compile()
 
 
-def run_agent(query: str, *, collection_name: str, filters: dict | None, query_type: str) -> dict:
+def run_agent(query: str, *, collection_name: str, document_name: str | None, query_type: str) -> dict:
     """Run the agent and return a run_response-shaped dict plus agent metadata.
 
     Extra keys: needs_clarification, clarifying_question, agent_trace
@@ -338,7 +333,7 @@ def run_agent(query: str, *, collection_name: str, filters: dict | None, query_t
     final = build_graph().invoke({
         "query": query,
         "collection_name": collection_name,
-        "filters": filters,
+        "document_name": document_name,
         "query_type": query_type,
         "search_query": query,
         "retries": 0,

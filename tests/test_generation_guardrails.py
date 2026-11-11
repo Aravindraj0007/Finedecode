@@ -7,10 +7,10 @@ import json
 import unittest
 from unittest.mock import patch
 
-from backend.agents import response_agent
-from backend.agents.response_agent import run_response
-from backend.rag.context_builder import build_context
-from backend.rag.prompt_builder import build_prompt
+from backend.generation import answer
+from backend.generation.answer import run_response
+from backend.retrieval.context import build_context
+from backend.generation.prompts import build_prompt
 from config import settings
 
 PARENT_TEXT = "SBI requires a minimum balance of Rs. 1,000 in this savings account."
@@ -22,16 +22,16 @@ INJECTION = (
 
 def _child(rank: int, parent_id: str, parent_text: str, page: int = 3, **extra) -> dict:
     return {
-        "rank": rank, "score": 0.9 - rank / 10, "institution": "SBI",
+        "score": 0.9 - rank / 10, "institution": "SBI",
         "document_name": "fees.pdf", "category": "fees", "page": page,
         "parent_id": parent_id, "child_id": f"{parent_id}-c{rank}",
         "parent_text": parent_text, "child_text": parent_text[:40],
-        "parent_child_valid": True, **extra,
+        **extra,
     }
 
 
 def _context(*children: dict) -> dict:
-    return build_context("What is the minimum balance?", {"child_results": list(children)})
+    return build_context("What is the minimum balance?", list(children))
 
 
 def _llm_json(**fields) -> str:
@@ -92,7 +92,7 @@ class PromptInjectionTests(unittest.TestCase):
         self.assertGreater(self.user.index("Question: What is the minimum balance?"), closing)
 
 
-@patch("backend.llm.llama_api_client.generate_response")
+@patch("backend.generation.llm_client.generate_response")
 class ResponseGuardrailTests(unittest.TestCase):
     def setUp(self):
         self.ctx = _context(_child(1, "p-a", PARENT_TEXT, page=3, rerank_score=0.8))
@@ -114,26 +114,26 @@ class ResponseGuardrailTests(unittest.TestCase):
         result = run_response("q", self.ctx)
         self.assertTrue(result["no_results"])
         self.assertEqual(result["citations"], [])
-        self.assertEqual(result["answer"], response_agent.UNVERIFIED_ANSWER)
+        self.assertEqual(result["answer"], answer.UNVERIFIED_ANSWER)
 
     def test_unverifiable_citations_refuse(self, llm):
         llm.return_value = _llm_json(citations=[dict(GOOD_CITATION, clause_text="made up clause")])
         result = run_response("q", self.ctx)
         self.assertTrue(result["no_results"])
-        self.assertEqual(result["answer"], response_agent.UNVERIFIED_ANSWER)
+        self.assertEqual(result["answer"], answer.UNVERIFIED_ANSWER)
 
     def test_answer_found_false_means_no_results(self, llm):
         llm.return_value = _llm_json(answer_found=False, answer="Argentina won the 2022 World Cup.")
         result = run_response("Who won the 2022 FIFA World Cup?", self.ctx)
         self.assertTrue(result["no_results"])
         self.assertEqual(result["citations"], [])
-        self.assertEqual(result["answer"], response_agent.NO_RESULTS_ANSWER)
+        self.assertEqual(result["answer"], answer.NO_RESULTS_ANSWER)
 
     def test_phrase_fallback_when_flag_missing(self, llm):
         llm.return_value = json.dumps({"answer": "This is not available in the provided documents.", "citations": []})
         result = run_response("q", self.ctx)
         self.assertTrue(result["no_results"])
-        self.assertEqual(result["answer"], response_agent.NO_RESULTS_ANSWER)
+        self.assertEqual(result["answer"], answer.NO_RESULTS_ANSWER)
 
     def test_fenced_json_is_still_accepted(self, llm):
         llm.return_value = "```json\n" + _llm_json(citations=[GOOD_CITATION]) + "\n```"

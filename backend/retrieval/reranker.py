@@ -67,12 +67,6 @@ def get_reranker_model() -> Optional[CrossEncoder]:
     return _model
 
 
-def get_reranker_device() -> str:
-    """Return the effective device, loading the model if necessary."""
-    get_reranker_model()
-    return _device or "cpu"
-
-
 def rerank_results(query: str, results: list[dict], top_n: int) -> list[dict]:
     """Score retrieved chunks against *query* and return the strongest evidence.
 

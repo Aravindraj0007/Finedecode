@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from backend.services import sarvam_language as sarvam
+from backend.language import sarvam
 from config import settings
 
 SLOW_SECONDS = 0.3

@@ -18,16 +18,15 @@ Outcomes of run_response:
 
 from __future__ import annotations
 
-import json
 import logging
-import re
 from typing import Any
 
-from backend.rag.context_builder import display_page
+from backend.generation import llm_client
+from backend.generation.prompts import DEFAULT_DISCLAIMER, QUERY_ONLY, build_prompt
+from backend.retrieval.context import display_page
 from config import settings
 
 logger = logging.getLogger(__name__)
-DEFAULT_DISCLAIMER = "These are the clauses we found, not a complete review."
 NO_RESULTS_ANSWER = "I couldn't find relevant information in the available documents. Please try rephrasing your question or check the official bank document."
 UNVERIFIED_ANSWER = "I couldn't produce a verified answer from the documents. Please try rephrasing your question or check the official bank document."
 LLM_DOWN_ANSWER = "I couldn't generate an answer right now. These are the closest matching clauses from a search of the documents; they are unverified and may not answer your question."
@@ -71,15 +70,11 @@ def _result(answer: str, citations: list[dict], no_results: bool,
     return result
 
 
-def _parse_json_response(raw: str) -> dict[str, Any]:
-    """Accept JSON returned directly or inside a Markdown code fence."""
-    candidate = raw.strip()
-    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", candidate, flags=re.DOTALL | re.IGNORECASE)
-    if fenced:
-        candidate = fenced.group(1)
-    parsed = json.loads(candidate)
-    if not isinstance(parsed, dict) or not isinstance(parsed.get("answer"), str):
-        raise ValueError("LLM response is not the required answer JSON object.")
+def _parse_answer_json(raw: str) -> dict[str, Any]:
+    """The answer JSON object; raises ValueError if it is malformed."""
+    parsed = llm_client.parse_json_object(raw)
+    if not isinstance(parsed.get("answer"), str):
+        raise ValueError("LLM response has no string 'answer' field.")
     return parsed
 
 
@@ -166,11 +161,12 @@ def _below_relevance_gate(sources: list[dict]) -> bool:
     return bool(scores) and all(score < threshold for score in scores)
 
 
-def run_response(query: str, context: dict, sources: list | None = None, query_type: str = "query_only") -> dict:
-    """Generate a JSON answer and expose only source-validated citations."""
-    from backend.llm.llama_api_client import generate_response
-    from backend.rag.prompt_builder import build_prompt
+def run_response(query: str, context: dict, query_type: str = QUERY_ONLY) -> dict:
+    """Generate a JSON answer and expose only source-validated citations.
 
+    Callers should call it through the module (answer.run_response) so the
+    eval harness and tests can patch it in one place.
+    """
     context_sources = context.get("sources", []) if context else []
     if not context or not context.get("formatted_context", "").strip():
         logger.info("[generation] no retrieval context")
@@ -183,7 +179,7 @@ def run_response(query: str, context: dict, sources: list | None = None, query_t
 
     logger.info("[generation] building cited response from %d sources", len(context_sources))
     try:
-        raw = generate_response(messages=build_prompt(query=query, context=context, query_type=query_type))
+        raw = llm_client.generate_response(messages=build_prompt(query=query, context=context, query_type=query_type))
     except Exception:
         # Degraded mode: the search results are still useful, but they were
         # never checked against the question, so label them as unverified.
@@ -192,8 +188,8 @@ def run_response(query: str, context: dict, sources: list | None = None, query_t
                        no_results=False, warning=LLM_DOWN_WARNING)
 
     try:
-        generated = _parse_json_response(raw)
-    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        generated = _parse_answer_json(raw)
+    except ValueError as exc:
         logger.warning("[generation] invalid JSON from LLM; refusing: %s", exc)
         return _result(UNVERIFIED_ANSWER, [], no_results=True)
 
