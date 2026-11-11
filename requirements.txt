@@ -129,8 +129,9 @@ langchain-text-splitters==0.3.8
     #   langchain
 langgraph==0.4.10
     # via findecode
-langgraph-checkpoint==4.3.1
+langgraph-checkpoint==2.1.2
     # via
+    #   findecode
     #   langgraph
     #   langgraph-prebuilt
 langgraph-prebuilt==0.5.1
