@@ -81,10 +81,11 @@ data/raw/*
 # -----------------------------------------------------------------------------
 # Qdrant Database (local vector DB storage)
 # -----------------------------------------------------------------------------
-qdrant_db/bank_knowledge/*
-qdrant_db/uploaded_documents/*
-!qdrant_db/bank_knowledge/.gitkeep
-!qdrant_db/uploaded_documents/.gitkeep
+# Built locally by scripts/ingest_all.py; never committed.
+qdrant_db/*
+!qdrant_db/*/
+qdrant_db/*/*
+!qdrant_db/*/.gitkeep
 
 
 # -----------------------------------------------------------------------------
