@@ -10,12 +10,14 @@
 #   - Text truncation and formatting
 #   - Unique ID generation
 #   - File size formatting
+#   - Upload filename sanitisation
 #
 # Dependencies:
-#   - os, uuid, mimetypes (standard library)
+#   - os, re, uuid (standard library)
 # =============================================================================
 
 import os
+import re
 import uuid
 
 
@@ -102,3 +104,26 @@ def format_file_size(size_bytes: int) -> str:
         return f"{size_bytes / (1024 * 1024):.1f} MB"
     else:
         return f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
+
+
+# Anything outside this set is replaced, so stored names are safe on every OS.
+_UNSAFE_FILENAME_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def sanitize_filename(filename: str, max_length: int = 100) -> str:
+    """
+    Reduce an untrusted upload filename to a safe basename.
+
+    Directory parts are dropped, characters outside [A-Za-z0-9._-] are
+    replaced with "_", and the stem is shortened so the result (extension
+    included) is at most max_length characters.
+
+    Example:
+        sanitize_filename("../My Statement (1).pdf") -> "My_Statement_1.pdf"
+    """
+    # Treat both separators as directory breaks, whatever the server OS.
+    basename = filename.replace("\\", "/").rsplit("/", 1)[-1]
+    stem, extension = os.path.splitext(basename)
+    stem = _UNSAFE_FILENAME_CHARS.sub("_", stem).strip("._") or "document"
+    extension = _UNSAFE_FILENAME_CHARS.sub("", extension)[:10]
+    return stem[: max(1, max_length - len(extension))] + extension

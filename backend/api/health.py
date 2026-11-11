@@ -1,63 +1,112 @@
 # =============================================================================
 # FinDecode - Health Check API Router
 # =============================================================================
-# This module defines the health check endpoint for monitoring the
-# application's status. It verifies that critical components are
-# operational:
+# GET /api/health             cheap checks, safe to poll
+# GET /api/health?deep=true   additionally makes a 1-token LLM call
 #
-#   - FastAPI server is responsive
-#   - Qdrant vector database is accessible
-#   - Embedding model is loaded (BAAI/bge-m3)
-#   - LLM API endpoint is reachable (Llama-3.3-70b-versatile)
+# Components:
+#   - qdrant    : client can list collections; bank collection exists and its
+#                 points_count.  If Qdrant is unavailable the endpoint returns
+#                 HTTP 503 with status "degraded".
+#   - embedding : "loaded" / "not_loaded"  (never loads the model)
+#   - reranker  : "loaded" / "not_loaded" / "failed"  (never loads the model)
+#   - llm       : whether an API key is configured, and the model name
 #
-# Endpoints:
-#   GET /api/health : Returns the health status of the application.
+# The endpoint never raises: every check catches its own errors.
+# It is a plain `def`, so FastAPI runs the blocking checks in a worker thread.
 # =============================================================================
 
-from fastapi import APIRouter
+from __future__ import annotations
 
+import logging
+import sys
+from typing import Any
 
-# ---------------------------------------------------------------------------
-# Create the router instance for health check endpoints.
-# ---------------------------------------------------------------------------
+from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
+
+from config import settings
+
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
+# Default LLM_API_KEY value in config.py, i.e. "not configured".
+LLM_PLACEHOLDER_KEY = "your_groq_api_key_here"
 
-# ---------------------------------------------------------------------------
-# GET /api/health
-# ---------------------------------------------------------------------------
-# Returns the overall health status of the FinDecode application.
-#
-# Response:
-#   - status (str)         : "healthy" or "degraded"
-#   - components (dict)    : Health status of individual components
-#       - api (str)        : "ok"
-#       - qdrant (str)     : "ok" or "unavailable"
-#       - embedding (str)  : "ok" or "unavailable"
-#       - llm_api (str)    : "ok" or "unavailable"
-# ---------------------------------------------------------------------------
+
+def _check_qdrant() -> dict[str, Any]:
+    """List collections and report on the bank collection."""
+    collection = settings.QDRANT_BANK_COLLECTION
+    try:
+        from backend.rag.qdrant_manager import get_qdrant_client
+
+        client = get_qdrant_client()
+        names = {item.name for item in client.get_collections().collections}
+        exists = collection in names
+        points_count = client.get_collection(collection).points_count if exists else None
+        return {"status": "ok", "collection": collection, "collection_exists": exists, "points_count": points_count}
+    except Exception as exc:  # noqa: BLE001 - a health check must report, not raise
+        logger.warning("[health] qdrant check failed: %s: %s", type(exc).__name__, exc)
+        return {"status": "unavailable", "collection": collection}
+
+
+def _model_status(module_name: str) -> str:
+    """Read a model singleton without importing its module or loading it.
+
+    If the module was never imported, the model cannot have been loaded.
+    """
+    module = sys.modules.get(module_name)
+    if module is None:
+        return "not_loaded"
+    if getattr(module, "_model", None) is not None:
+        return "loaded"
+    return "failed" if getattr(module, "_load_failed", False) else "not_loaded"
+
+
+def _llm_configured() -> bool:
+    key = settings.LLM_API_KEY.strip()
+    return bool(key) and key != LLM_PLACEHOLDER_KEY
+
+
+def _ping_llm() -> bool:
+    """Make a 1-token completion; only used for ?deep=true."""
+    try:
+        from backend.llm.llama_api_client import get_llm_client
+
+        get_llm_client().chat.completions.create(
+            model=settings.LLM_MODEL_NAME,
+            messages=[{"role": "user", "content": "ping"}],
+            max_tokens=1,
+        )
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[health] llm ping failed: %s: %s", type(exc).__name__, exc)
+        return False
+
+
+def _check_llm(deep: bool) -> dict[str, Any]:
+    configured = _llm_configured()
+    result: dict[str, Any] = {"configured": configured, "model": settings.LLM_MODEL_NAME}
+    if deep:
+        result["reachable"] = configured and _ping_llm()
+    return result
+
+
 @router.get("/")
-async def health_check():
-    """
-    Check the health of the FinDecode application and its components.
-
-    Returns the operational status of:
-        - API server (always "ok" if this endpoint responds)
-        - Qdrant vector database connection
-        - BAAI/bge-m3 embedding model availability
-        - Llama-3.3-70b-versatile API endpoint reachability
-
-    TODO: Implement actual health checks for each component.
-    """
-    # TODO: Check Qdrant connection
-    # TODO: Check embedding model status
-    # TODO: Check Llama API endpoint reachability
-    return {
-        "status": "healthy",
+def health_check(
+    deep: bool = Query(False, description="Also make a 1-token LLM call (slower, costs a request)."),
+) -> JSONResponse:
+    """Report the status of FinDecode's components; 503 if Qdrant is unavailable."""
+    qdrant = _check_qdrant()
+    healthy = qdrant["status"] == "ok"
+    body = {
+        "status": "healthy" if healthy else "degraded",
         "components": {
             "api": "ok",
-            "qdrant": "ok",          # TODO: Implement actual check
-            "embedding": "ok",       # TODO: Implement actual check
-            "llm_api": "ok",         # TODO: Implement actual check
+            "qdrant": qdrant,
+            "embedding": _model_status("backend.ingestion.embedder"),
+            "reranker": _model_status("backend.rag.reranker"),
+            "llm": _check_llm(deep),
         },
     }
+    return JSONResponse(status_code=200 if healthy else 503, content=body)

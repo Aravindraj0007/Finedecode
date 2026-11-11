@@ -157,7 +157,8 @@ class Settings(BaseSettings):
     # -------------------------------------------------------------------------
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
-    APP_DEBUG: bool = True
+    # Enables uvicorn auto-reload; keep off unless developing locally.
+    APP_DEBUG: bool = False
     LOG_LEVEL: str = "INFO"
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 

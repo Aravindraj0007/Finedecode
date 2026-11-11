@@ -9,11 +9,23 @@ from pathlib import Path
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from backend.utils.helpers import generate_doc_id
+from backend.utils.helpers import generate_doc_id, sanitize_filename
 from config import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+PDF_MAGIC = b"%PDF-"
+PDF_MAGIC_WINDOW = 1024
+
+
+def _remove_stored_file(path: Path) -> None:
+    """Delete an upload that failed to index; never raise from cleanup."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        # On Windows a timed-out ingestion thread may still hold the file open.
+        logger.warning("[upload] could not delete %s after failed indexing", path.name)
 
 
 class UploadResponse(BaseModel):
@@ -38,21 +50,26 @@ async def upload_document(file: UploadFile = File(...)) -> UploadResponse:
     if Path(original_name).suffix.lower() != ".pdf":
         raise HTTPException(status_code=422, detail="Only PDF uploads are currently supported.")
 
+    # Size and content are checked in memory, before anything touches disk.
     maximum_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     content = await file.read(maximum_bytes + 1)
     if not content:
         raise HTTPException(status_code=422, detail="The uploaded file is empty.")
     if len(content) > maximum_bytes:
         raise HTTPException(status_code=413, detail=f"Upload exceeds the {settings.MAX_UPLOAD_SIZE_MB} MB limit.")
+    # PDF readers accept the "%PDF-" header anywhere in the first 1 KB.
+    if PDF_MAGIC not in content[:PDF_MAGIC_WINDOW]:
+        logger.warning("[upload] rejected %r: missing PDF header", original_name)
+        raise HTTPException(status_code=422, detail="The uploaded file is not a valid PDF.")
+
+    from backend.ingestion.ingest_pipeline import ingest_document
 
     doc_id = generate_doc_id()
-    stored_name = f"{doc_id}_{original_name}"
+    stored_name = f"{doc_id}_{sanitize_filename(original_name)}"
     upload_dir = Path(settings.UPLOAD_DIR)
     upload_dir.mkdir(parents=True, exist_ok=True)
     destination = upload_dir / stored_name
     destination.write_bytes(content)
-
-    from backend.ingestion.ingest_pipeline import ingest_document
 
     try:
         logger.info("[upload] indexing %s into %s", stored_name, settings.QDRANT_UPLOADED_COLLECTION)
@@ -67,14 +84,20 @@ async def upload_document(file: UploadFile = File(...)) -> UploadResponse:
         )
     except asyncio.TimeoutError as exc:
         logger.error("[upload] indexing timed out for %s", stored_name)
+        _remove_stored_file(destination)
         raise HTTPException(status_code=504, detail="Document indexing timed out. Please try a smaller PDF.") from exc
     except Exception as exc:
         logger.exception("[upload] indexing failed for %s", stored_name)
+        _remove_stored_file(destination)
         raise HTTPException(status_code=503, detail="Document indexing failed. Please try again.") from exc
 
     if result.get("status") != "success":
-        logger.error("[upload] ingestion failed: %s", result.get("message"))
-        raise HTTPException(status_code=422, detail=result.get("message", "Document could not be indexed."))
+        logger.error("[upload] ingestion failed for %s: %s", stored_name, result.get("message"))
+        _remove_stored_file(destination)
+        raise HTTPException(
+            status_code=422,
+            detail="The document could not be indexed. Please check that it is a readable, text-based PDF.",
+        )
 
     return UploadResponse(
         status="success",

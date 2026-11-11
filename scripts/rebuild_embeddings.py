@@ -1,76 +1,38 @@
 # =============================================================================
 # FinDecode - Rebuild Embeddings Script
 # =============================================================================
-# This script re-generates all vector embeddings and rebuilds the Qdrant
-# collections from scratch. Useful when:
-#
-#   - The embedding model is changed or updated.
-#   - The chunking strategy is modified.
-#   - The Qdrant database becomes corrupted.
-#   - A clean rebuild of the knowledge base is needed.
+# Deletes the bank knowledge collection and re-ingests every folder under
+# RAW_DATA_DIR from scratch. Useful when the embedding model, the chunking
+# strategy or the Qdrant data changes.
 #
 # Usage:
 #   python scripts/rebuild_embeddings.py
 #
-# What it does:
-#   1. Deletes the existing Qdrant "bank_knowledge" collection.
-#   2. Re-creates the collection with the correct vector configuration.
-#   3. Re-processes all documents in data/raw/ through the full pipeline.
-#   4. Stores fresh embeddings in the new collection.
-#
-# WARNING: This script will DELETE all existing vector data in the
-# bank_knowledge collection. Use with caution.
-#
-# Dependencies:
-#   - backend.rag.qdrant_manager         : Collection deletion & creation
-#   - backend.ingestion.ingest_pipeline  : Re-ingestion
-#   - backend.utils.logger               : Logging
+# WARNING: This DELETES all vectors in the QDRANT_BANK_COLLECTION collection
+# before re-ingesting. Stop the API first: embedded Qdrant allows only one
+# process to open the storage folder.
 # =============================================================================
 
-import sys
-import os
+from __future__ import annotations
 
-# -------------------------------------------------------------------------
+import os
+import sys
+
 # Add the project root to sys.path so backend modules can be imported.
-# -------------------------------------------------------------------------
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from backend.rag.qdrant_manager import delete_collection  # noqa: E402
+from config import settings  # noqa: E402
+from scripts import ingest_all  # noqa: E402
 
-def main():
-    """
-    Main entry point for the rebuild_embeddings script.
 
-    Deletes and rebuilds the bank_knowledge Qdrant collection.
-
-    TODO: Implement the following steps:
-        1. Import qdrant_manager and ingest_pipeline.
-        2. Delete the existing bank_knowledge collection.
-        3. Re-create the collection with vector_size=1024 (bge-m3).
-        4. Re-run the full ingestion pipeline on data/raw/.
-        5. Print a summary of the rebuild process.
-    """
-    # TODO: Import and call the rebuild logic
-    # from backend.rag.qdrant_manager import delete_collection, create_collection
-    # from backend.ingestion.ingest_pipeline import ingest_directory
-    # from backend.utils.logger import get_logger
-
-    # logger = get_logger("scripts.rebuild_embeddings")
-
-    # logger.warning("Deleting existing bank_knowledge collection...")
-    # delete_collection("bank_knowledge")
-
-    # logger.info("Creating new bank_knowledge collection...")
-    # create_collection("bank_knowledge", vector_size=1024)
-
-    # logger.info("Re-ingesting all documents...")
-    # raw_data_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "raw"))
-    # results = ingest_directory(raw_data_dir, collection_name="bank_knowledge")
-
-    # success = sum(1 for r in results if r["status"] == "success")
-    # logger.info("Rebuild complete: %d documents re-indexed", success)
-
-    print("rebuild_embeddings.py — Script skeleton ready. Implementation pending.")
+def main() -> int:
+    """Delete the bank collection, then re-ingest all folders. Returns an exit code."""
+    print(f"Deleting collection '{settings.QDRANT_BANK_COLLECTION}' at {settings.QDRANT_PATH} ...", flush=True)
+    delete_collection(settings.QDRANT_BANK_COLLECTION)
+    # An empty folder list means "every folder under RAW_DATA_DIR".
+    return ingest_all.main([])
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

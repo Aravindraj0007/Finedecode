@@ -1,83 +1,77 @@
 # =============================================================================
-# FinDecode - Centralized Logger
+# FinDecode - Centralized Logging
 # =============================================================================
-# This module provides a centralized logging configuration for the entire
-# FinDecode application. All modules should use this logger instead of
-# creating their own logging instances.
+# configure_logging() is called once at application startup (backend/main.py).
+# It sends every log record to stdout as one line of JSON, e.g.
 #
-# Features:
-#   - Consistent log format across all modules.
-#   - Log level configurable via environment variable (LOG_LEVEL).
-#   - Console output with colored formatting (via standard logging).
-#   - Optional file logging for production deployments.
+#   {"timestamp": "2026-11-12T10:15:02.123+00:00", "level": "INFO",
+#    "logger": "backend.api.chat", "message": "[chat] complete",
+#    "request_id": "3f2a...", "retrieval_ms": 812.4}
 #
-# Usage:
-#   from backend.utils.logger import get_logger
-#   logger = get_logger(__name__)
-#   logger.info("Processing document: %s", filename)
+# Modules keep using the standard `logging.getLogger(__name__)`; anything
+# passed via `extra={...}` becomes an extra JSON field.  The request_id comes
+# from a context variable set by the request middleware in backend/main.py.
 #
-# Dependencies:
-#   - logging (standard library)
-#   - config  : LOG_LEVEL setting
+# Only the standard library is used.
 # =============================================================================
 
+from __future__ import annotations
+
+import json
 import logging
 import sys
-import os
-
-# -------------------------------------------------------------------------
-# Add the project root to sys.path for config imports.
-# -------------------------------------------------------------------------
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from contextvars import ContextVar
+from datetime import datetime, timezone
 
 from config import settings
 
+# Set per request by the middleware in backend/main.py; None outside requests.
+request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 
-# ---------------------------------------------------------------------------
-# Log Format Configuration
-# ---------------------------------------------------------------------------
-# Format: [TIMESTAMP] [LEVEL] [MODULE] — Message
-# Example: [2025-01-15 14:30:22] [INFO] [ingestion.pdf_loader] — Loading file...
-# ---------------------------------------------------------------------------
-LOG_FORMAT = "[%(asctime)s] [%(levelname)s] [%(name)s] — %(message)s"
-DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+# Attributes every LogRecord has; anything else on a record came from `extra=`.
+_STANDARD_RECORD_ATTRS = set(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {"message", "asctime"}
+
+
+class JsonFormatter(logging.Formatter):
+    """Format a log record as a single line of JSON."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        entry: dict[str, object] = {
+            "timestamp": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(timespec="milliseconds"),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        request_id = request_id_var.get()
+        if request_id:
+            entry["request_id"] = request_id
+        for key, value in vars(record).items():
+            if key not in _STANDARD_RECORD_ATTRS and key not in entry:
+                entry[key] = value
+        if record.exc_info:
+            entry["exception"] = self.formatException(record.exc_info)
+        # default=str keeps logging from failing on non-JSON values.
+        return json.dumps(entry, ensure_ascii=False, default=str)
+
+
+def configure_logging(level: str | None = None) -> None:
+    """Send all application logs to stdout as JSON lines.
+
+    Safe to call more than once: the handler it installs is replaced, not
+    duplicated.  Uvicorn's own loggers keep their handlers.
+    """
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        if getattr(handler, "_findecode", False):
+            root.removeHandler(handler)
+
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(JsonFormatter())
+    handler._findecode = True  # type: ignore[attr-defined]
+    root.addHandler(handler)
+    root.setLevel(getattr(logging, (level or settings.LOG_LEVEL).upper(), logging.INFO))
 
 
 def get_logger(name: str) -> logging.Logger:
-    """
-    Create and return a configured logger instance.
-
-    Args:
-        name: The name for the logger, typically __name__ of the calling
-              module. This appears in the log output as the module identifier.
-
-    Returns:
-        A logging.Logger instance configured with the application's
-        log format and level from settings.
-
-    Example:
-        logger = get_logger(__name__)
-        logger.info("Document ingested successfully.")
-        logger.error("Failed to connect to Qdrant: %s", error)
-    """
-    # Create a logger with the given name
-    logger = logging.getLogger(name)
-
-    # Set the log level from the application settings
-    log_level = getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO)
-    logger.setLevel(log_level)
-
-    # Avoid adding duplicate handlers if the logger is already configured
-    if not logger.handlers:
-        # Console handler — outputs to stdout
-        console_handler = logging.StreamHandler(sys.stdout)
-        console_handler.setLevel(log_level)
-
-        # Apply the log format
-        formatter = logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT)
-        console_handler.setFormatter(formatter)
-
-        # Attach the handler to the logger
-        logger.addHandler(console_handler)
-
-    return logger
+    """Return a standard logger; output format is set by configure_logging()."""
+    return logging.getLogger(name)
