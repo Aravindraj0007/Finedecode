@@ -46,6 +46,23 @@ class SarvamLanguageTests(unittest.TestCase):
         self.assertEqual(sarvam.detect_text_language("ब्याज दर क्या है?"), sarvam.HINDI)
         self.assertEqual(sarvam.detect_text_language("வட்டி விகிதம் என்ன?"), sarvam.TAMIL)
 
+    def test_code_mixed_text_uses_the_indic_language(self):
+        self.assertEqual(sarvam.detect_text_language("BSBD கணக்கு minimum balance எவ்வளவு?"), sarvam.TAMIL)
+        self.assertEqual(sarvam.detect_text_language("BSBD खाते में minimum balance कितना है?"), sarvam.HINDI)
+        self.assertEqual(sarvam.detect_text_language("SBI ATM கட்டணம் என்ன?"), sarvam.TAMIL)
+
+    def test_mostly_english_with_one_indic_word_asks(self):
+        with self.assertRaises(sarvam.LanguageDetectionError):
+            sarvam.detect_text_language("What is the minimum balance for BSBD account in SBI என்ன")
+
+    def test_tamil_and_hindi_together_ask(self):
+        with self.assertRaises(sarvam.LanguageDetectionError):
+            sarvam.detect_text_language("வட்டி விகிதம் क्या है?")
+
+    def test_romanised_hindi_is_treated_as_english(self):
+        # Known limitation: Hinglish is Latin script.
+        self.assertEqual(sarvam.detect_text_language("minimum balance kitna hai?"), sarvam.ENGLISH)
+
     def test_ambiguous_text_requires_a_user_choice(self):
         with self.assertRaises(sarvam.LanguageDetectionError) as error:
             sarvam.detect_text_language("12345?!")

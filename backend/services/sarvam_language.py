@@ -29,6 +29,12 @@ LANGUAGE_NAMES = {ENGLISH: "English", HINDI: "Hindi", TAMIL: "Tamil"}
 LANGUAGE_PROMPT = "Which language would you like to continue in — English, Tamil, or Hindi?"
 MAYURA_MAX_CHARS = 1_000
 MIN_VOICE_LANGUAGE_CONFIDENCE = 0.70
+# Code-mixed text counts as Tamil/Hindi when at least this share of its letters
+# (script code points, including vowel signs) is Indic.  0.30 accepts Indic
+# sentences with English bank terms ("BSBD கணக்கு minimum balance எவ்வளவு?" is
+# 0.42) but asks when the question is mostly English with one Indic word
+# ("SBI ATM charges என்ன?" is 0.24).
+MIN_INDIC_LETTER_SHARE = 0.30
 
 _TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
 _HINDI_RE = re.compile(r"[\u0900-\u097F]")
@@ -108,22 +114,33 @@ def _call_with_timeout(operation: str, request: Callable[[], Any], retries: int 
 
 
 def detect_text_language(text: str) -> str:
-    """Detect only clearly single-script English, Hindi, or Tamil input.
+    """Detect English, Hindi, or Tamil from the script of the letters typed.
 
-    Mixed-script or script-free input is intentionally considered ambiguous;
-    callers must ask the user instead of guessing.
+    Indian users often mix English banking terms into Tamil/Hindi
+    ("BSBD கணக்கு என்ன?"), so an Indic script wins when its characters are at
+    least MIN_INDIC_LETTER_SHARE of all letters.  Still ambiguous (the caller
+    asks the user): no letters at all, both Tamil and Devanagari present, or
+    only a little Indic text inside mostly-English input.
+
+    Known limitation: romanised Hindi/Tamil ("minimum balance kitna hai") is
+    Latin script, so it is detected as English.
     """
     if not text or not text.strip():
         raise LanguageDetectionError(LANGUAGE_PROMPT)
 
-    detected = {
-        language
-        for language, pattern in ((TAMIL, _TAMIL_RE), (HINDI, _HINDI_RE), (ENGLISH, _LATIN_RE))
-        if pattern.search(text)
-    }
-    if len(detected) != 1:
+    tamil = len(_TAMIL_RE.findall(text))
+    hindi = len(_HINDI_RE.findall(text))
+    latin = len(_LATIN_RE.findall(text))
+    letters = tamil + hindi + latin
+    if letters == 0 or (tamil and hindi):
         raise LanguageDetectionError(LANGUAGE_PROMPT)
-    return detected.pop()
+    if not tamil and not hindi:
+        return ENGLISH
+
+    language, indic = (TAMIL, tamil) if tamil else (HINDI, hindi)
+    if indic / letters >= MIN_INDIC_LETTER_SHARE:
+        return language
+    raise LanguageDetectionError(LANGUAGE_PROMPT)
 
 
 def _validated_language(language_code: str | None) -> str:
