@@ -33,6 +33,10 @@ from typing import Optional
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
     Distance,
+    FieldCondition,
+    Filter,
+    FilterSelector,
+    MatchValue,
     PointStruct,
     VectorParams,
 )
@@ -196,6 +200,42 @@ def upsert_vectors(
         collection_name,
     )
     return upserted
+
+
+def delete_document_points(
+    collection_name: str,
+    institution: str,
+    document_name: str,
+) -> None:
+    """
+    Delete every point belonging to one document of one institution.
+
+    Called before re-ingesting a document: point IDs depend on chunk
+    position, so a changed document would otherwise leave stale chunks.
+    Does nothing if the collection does not exist yet.
+    """
+    client = get_qdrant_client()
+
+    existing = [c.name for c in client.get_collections().collections]
+    if collection_name not in existing:
+        return
+
+    document_filter = Filter(
+        must=[
+            FieldCondition(key="institution", match=MatchValue(value=institution)),
+            FieldCondition(key="document_name", match=MatchValue(value=document_name)),
+        ]
+    )
+    client.delete(
+        collection_name=collection_name,
+        points_selector=FilterSelector(filter=document_filter),
+    )
+    logger.info(
+        "Deleted existing points for %s/%s in '%s'",
+        institution,
+        document_name,
+        collection_name,
+    )
 
 
 def search_vectors(

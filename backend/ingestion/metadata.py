@@ -28,6 +28,7 @@
 # =============================================================================
 
 import logging
+import re
 from pathlib import Path
 
 from config import FOLDER_TO_INSTITUTION, REGULATOR_SOURCES
@@ -144,10 +145,9 @@ def detect_category_from_filename(filename: str) -> str:
     Attempt to detect a document category from its filename.
 
     This is a best-effort heuristic based on common banking keywords.
-    Returns None if no category can be inferred.
+    Keywords are matched as whole words of the filename.
 
     IMPORTANT: Category detection must NEVER block or stop ingestion.
-    A None category is perfectly valid.
 
     Args:
         filename: The document filename (e.g., "SBI_savings_charges.pdf").
@@ -156,34 +156,38 @@ def detect_category_from_filename(filename: str) -> str:
         A category string (e.g., "Savings Account", "Loan", "KYC")
         or "Unknown" if no category is detected.
     """
-    # Lowercase the filename for keyword matching
-    name_lower = filename.lower()
+    # Split the name into lowercase words on any non-alphanumeric character
+    # ("Corp-Corporate_Card.pdf" -> " corp corporate card "), so keywords
+    # only match whole words: "rd" no longer matches inside "ca-rd".
+    words = re.split(r"[^a-z0-9]+", Path(filename).stem.lower())
+    padded = " " + " ".join(w for w in words if w) + " "
 
-    # Keyword-to-category mapping (order matters — first match wins)
+    # Keyword-to-category mapping (order matters — first match wins).
+    # Card categories come before short abbreviations like "fd" and "rd".
     keyword_categories = [
+        (["credit card", "corporate card"], "Credit Card"),
+        (["atm", "debit card"], "ATM/Debit Card"),
         (["savings", "saving"], "Savings Account"),
-        (["current account", "current_account"], "Current Account"),
-        (["fixed deposit", "fd", "term deposit"], "Fixed Deposit"),
+        (["current account"], "Current Account"),
+        (["fixed deposit", "fd", "fds", "term deposit"], "Fixed Deposit"),
         (["recurring deposit", "rd"], "Recurring Deposit"),
-        (["home loan", "home_loan", "housing"], "Home Loan"),
-        (["car loan", "car_loan", "vehicle", "auto loan"], "Car Loan"),
-        (["personal loan", "personal_loan"], "Personal Loan"),
-        (["education loan", "education_loan", "student"], "Education Loan"),
+        (["home loan", "housing"], "Home Loan"),
+        (["car loan", "vehicle", "auto loan"], "Car Loan"),
+        (["personal loan"], "Personal Loan"),
+        (["education loan", "student"], "Education Loan"),
         (["kyc", "know your customer"], "KYC"),
         (["nri", "non resident"], "NRI Services"),
         (["locker", "safe deposit", "safe custody"], "Locker"),
-        (["atm", "debit card"], "ATM/Debit Card"),
-        (["credit card"], "Credit Card"),
-        (["service charge", "charges", "fee", "penal"], "Service Charges"),
-        (["circular", "notice", "advisory"], "Circular/Notice"),
-        (["regulation", "general regulation"], "Regulations"),
+        (["service charge", "service charges", "charges", "fee", "fees", "penal"], "Service Charges"),
+        (["circular", "circulars", "notice", "advisory"], "Circular/Notice"),
+        (["regulation", "regulations"], "Regulations"),
         (["insurance"], "Insurance"),
         (["yono", "mobile banking", "internet banking"], "Digital Banking"),
     ]
 
     for keywords, category in keyword_categories:
         for keyword in keywords:
-            if keyword in name_lower:
+            if f" {keyword} " in padded:
                 return category
 
     return "Unknown"

@@ -36,11 +36,25 @@ from backend.ingestion.chunker import (
 from backend.ingestion.embedder import embed_texts, get_vector_dimension
 from backend.rag.qdrant_manager import (
     create_collection,
+    delete_document_points,
     upsert_vectors,
 )
 from config import settings
 
 logger = logging.getLogger(__name__)
+
+# Debug artefacts (page text, chunks, payloads) go under <project>/data/,
+# independent of the current working directory.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = PROJECT_ROOT / "data"
+
+
+def _write_debug_json(kind: str, institution: str, file_stem: str, data: object) -> None:
+    """Write a debug artefact to data/<kind>/<institution>/<file_stem>.json."""
+    out_dir = DATA_DIR / kind / institution
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with open(out_dir / f"{file_stem}.json", "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
 
 
 def ingest_document(
@@ -80,6 +94,8 @@ def ingest_document(
     """
     file_path = Path(file_path)
     collection_name = collection_name or settings.QDRANT_BANK_COLLECTION
+    # Never copy a user's uploaded document text to disk.
+    save_debug_files = folder_name.strip().lower() != "uploaded"
 
     result = {
         "file": file_path.name,
@@ -118,13 +134,11 @@ def ingest_document(
             for doc in documents
         ]
         
-        # Save processed pages text
-        processed_dir = Path(f"data/processed/{result['institution']}")
-        processed_dir.mkdir(parents=True, exist_ok=True)
-        processed_file = processed_dir / f"{file_path.stem}.json"
-        
-        with open(processed_file, "w", encoding="utf-8") as f:
-            json.dump([p["text"] for p in pages], f, indent=2, ensure_ascii=False)
+        if save_debug_files:
+            _write_debug_json(
+                "processed", result["institution"], file_path.stem,
+                [p["text"] for p in pages],
+            )
 
         # -----------------------------------------------------------------
         # Step 2: Create parent chunks
@@ -154,22 +168,17 @@ def ingest_document(
             logger.warning("No child chunks for %s — skipping.", file_path.name)
             return result
             
-        # Save chunk artifacts
-        chunks_dir = Path(f"data/chunks/{result['institution']}")
-        chunks_dir.mkdir(parents=True, exist_ok=True)
-        chunks_file = chunks_dir / f"{file_path.stem}.json"
-        
-        chunk_data = []
-        for c in child_chunks:
-            chunk_data.append({
-                "parent_id": c.parent_id,
-                "child_id": c.child_id,
-                "parent_text": c.parent_text,
-                "child_text": c.child_text
-            })
-            
-        with open(chunks_file, "w", encoding="utf-8") as f:
-            json.dump(chunk_data, f, indent=2, ensure_ascii=False)
+        if save_debug_files:
+            chunk_data = [
+                {
+                    "parent_id": c.parent_id,
+                    "child_id": c.child_id,
+                    "parent_text": c.parent_text,
+                    "child_text": c.child_text,
+                }
+                for c in child_chunks
+            ]
+            _write_debug_json("chunks", result["institution"], file_path.stem, chunk_data)
 
         # -----------------------------------------------------------------
         # Step 4: Validate parent-child relationships
@@ -209,7 +218,7 @@ def ingest_document(
         ids = [c.child_id for c in child_chunks]
         payloads = []
         for child in child_chunks:
-            # ONLY include the exact required 11 fields
+            # ONLY include the exact required 12 fields
             payload = {
                 "institution": child.metadata.get("institution"),
                 "source_type": child.metadata.get("source_type"),
@@ -218,6 +227,7 @@ def ingest_document(
                 "document_type": child.metadata.get("document_type"),
                 "category": child.metadata.get("category"),
                 "page": child.metadata.get("page"),
+                "page_end": child.metadata.get("page_end"),
                 "parent_id": child.parent_id,
                 "child_id": child.child_id,
                 "parent_text": child.parent_text,
@@ -225,13 +235,12 @@ def ingest_document(
             }
             payloads.append(payload)
             
-        # Save metadata artifacts
-        metadata_dir = Path(f"data/metadata/{result['institution']}")
-        metadata_dir.mkdir(parents=True, exist_ok=True)
-        metadata_file = metadata_dir / f"{file_path.stem}.json"
-        
-        with open(metadata_file, "w", encoding="utf-8") as f:
-            json.dump(payloads, f, indent=2, ensure_ascii=False)
+        if save_debug_files:
+            _write_debug_json("metadata", result["institution"], file_path.stem, payloads)
+
+        # Remove this document's old chunks first so a changed document
+        # doesn't leave stale points behind (IDs depend on chunk position).
+        delete_document_points(collection_name, result["institution"], file_path.name)
 
         # Batch upsert into Qdrant
         upserted = upsert_vectors(
