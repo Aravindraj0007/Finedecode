@@ -1,14 +1,88 @@
+/* Design tokens and base styles. Component styles live in App.css. */
+
 :root {
-  --ink: #0B1F2E;
-  --paper: #F7F5F0;
-  --teal: #2D6A6E;
-  --clay: #C4622D;
-  --warm-gray: #8A8578;
-  --card-border: #E8E3D8;
-  
-  --font-display: 'Source Serif 4', serif;
-  --font-body: 'Inter', sans-serif;
-  --font-mono: 'IBM Plex Mono', monospace;
+  color-scheme: light dark;
+
+  /* Light theme: warm paper, deep navy ink, deep teal primary, one saffron accent. */
+  --bg: #f5f3ee;
+  --surface: #ffffff;
+  --surface-2: #eef2f2;
+  --ink: #0f2233;
+  --ink-soft: #3a4d5c;
+  --muted: #56677a;
+  --line: #dde2e3;
+  --primary: #145c66;
+  --primary-hover: #0e4950;
+  --on-primary: #ffffff;
+  --primary-soft: #e2efef;
+  --accent: #a94f1b;
+  --accent-soft: #fbeee3;
+  --focus: #1f6feb;
+
+  --warning-bg: #fff5dc;
+  --warning-line: #d9a23a;
+  --warning-ink: #5f4100;
+  --neutral-bg: #f0f2f4;
+  --neutral-line: #b7c1ca;
+  --danger-bg: #fdecea;
+  --danger-line: #eab0a8;
+  --danger-ink: #8f2a1d;
+
+  /* Bank badge tones (background / text), all >= 4.5:1 contrast. */
+  --tone-1-bg: #e2ecfb; --tone-1-ink: #1b4b8a;
+  --tone-2-bg: #fbe5e5; --tone-2-ink: #8f1d1d;
+  --tone-3-bg: #fdecd9; --tone-3-ink: #7f3a05;
+  --tone-4-bg: #f3e5f2; --tone-4-ink: #722268;
+  --tone-5-bg: #e0f1e8; --tone-5-ink: #1b6140;
+  --tone-6-bg: #ebe8fb; --tone-6-ink: #45379c;
+
+  --shadow-sm: 0 1px 2px rgb(15 34 51 / 6%), 0 1px 3px rgb(15 34 51 / 8%);
+  --shadow-md: 0 6px 24px rgb(15 34 51 / 10%);
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 20px;
+
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Tamil', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1620;
+    --surface: #12212d;
+    --surface-2: #182b39;
+    --ink: #e7eef3;
+    --ink-soft: #c3d1db;
+    --muted: #9aadbb;
+    --line: #263b4a;
+    --primary: #5cbcc6;
+    --primary-hover: #7fd0d8;
+    --on-primary: #04222a;
+    --primary-soft: #143640;
+    --accent: #f2a56d;
+    --accent-soft: #3a2616;
+    --focus: #7cb8ff;
+
+    --warning-bg: #2d2410;
+    --warning-line: #a77d24;
+    --warning-ink: #f4d58c;
+    --neutral-bg: #182733;
+    --neutral-line: #3b5162;
+    --danger-bg: #3a1714;
+    --danger-line: #7a3328;
+    --danger-ink: #ffb8ac;
+
+    --tone-1-bg: #17304f; --tone-1-ink: #a9cbff;
+    --tone-2-bg: #451c1f; --tone-2-ink: #ffb3b3;
+    --tone-3-bg: #43280f; --tone-3-ink: #ffc58f;
+    --tone-4-bg: #3d1c3b; --tone-4-ink: #f2b5ea;
+    --tone-5-bg: #13372a; --tone-5-ink: #9fe0bd;
+    --tone-6-bg: #29254d; --tone-6-ink: #c6bdff;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+    --shadow-md: 0 8px 28px rgb(0 0 0 / 40%);
+  }
 }
 
 * {
@@ -18,13 +92,59 @@
 body {
   margin: 0;
   min-width: 320px;
-  background-color: var(--paper);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
-  font-synthesis: none;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-button, textarea, input, select {
+button,
+textarea,
+input,
+select {
   font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
