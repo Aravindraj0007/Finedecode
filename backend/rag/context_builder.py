@@ -151,6 +151,7 @@ def build_context(
             "document_type":     result.get("document_type", ""),
             "category":          result.get("category", ""),
             "page":              result.get("page", 0),
+            "effective_date":    result.get("effective_date"),  # None if unknown
             "parent_id":         result.get("parent_id", ""),
             "child_id":          result.get("child_id", ""),
             "parent_text":       clean_rupee_symbol(result.get("parent_text", "")),
@@ -240,14 +241,16 @@ def _build_formatted_string(
     blocks: list[str] = []
     total_chars = 0
     for number, source in enumerate(unique_sources, 1):
-        block = "\n".join([
+        lines = [
             f"SOURCE {number}",
             f"Institution: {source.get('institution', 'N/A')}",
             f"Document: {source.get('document_name', 'N/A')}",
             f"Page: {display_page(source.get('page', 0))}",
-            "Text:",
-            source.get("parent_text", "").strip(),
-        ])
+        ]
+        # Lets the model prefer the newer of two conflicting documents.
+        if source.get("effective_date"):
+            lines.append(f"Effective date: {source['effective_date']}")
+        block = "\n".join(lines + ["Text:", source.get("parent_text", "").strip()])
         if total_chars + len(block) > max_chars:
             omitted = len(unique_sources) - len(blocks)
             blocks.append(f"[Context truncated: {omitted} additional source(s) omitted]")

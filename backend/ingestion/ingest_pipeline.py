@@ -33,7 +33,10 @@ from backend.ingestion.chunker import (
     create_child_chunks,
     validate_parent_child,
 )
+from backend.ingestion.dates import extract_effective_date
 from backend.ingestion.embedder import embed_texts, get_vector_dimension
+from backend.guardrails.injection import neutralise_injections
+from backend.guardrails.pii import redact_pii
 from backend.rag.qdrant_manager import (
     create_collection,
     delete_document_points,
@@ -55,6 +58,29 @@ def _write_debug_json(kind: str, institution: str, file_stem: str, data: object)
     out_dir.mkdir(parents=True, exist_ok=True)
     with open(out_dir / f"{file_stem}.json", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
+
+
+def _sanitise_uploaded_pages(pages: list[dict], file_name: str) -> None:
+    """Redact PII and neutralise injection phrases in uploaded pages, in place.
+
+    Runs before chunking so neither the vectors nor the stored payload text
+    ever contain the original values.  Only counts are logged, never values.
+    """
+    pii_totals: dict[str, int] = {}
+    injections = 0
+    for page in pages:
+        page["text"], counts = redact_pii(page["text"])
+        page["text"], found = neutralise_injections(page["text"])
+        injections += found
+        for kind, count in counts.items():
+            pii_totals[kind] = pii_totals.get(kind, 0) + count
+    logger.info(
+        "Sanitised upload %s: PII redacted %s, injection spans removed %d",
+        file_name, pii_totals, injections,
+        extra={"pii_redactions": pii_totals, "injection_spans": injections},
+    )
+    if injections:
+        logger.warning("Upload %s contained %d possible prompt-injection span(s)", file_name, injections)
 
 
 def ingest_document(
@@ -94,8 +120,9 @@ def ingest_document(
     """
     file_path = Path(file_path)
     collection_name = collection_name or settings.QDRANT_BANK_COLLECTION
+    is_upload = folder_name.strip().lower() == "uploaded"
     # Never copy a user's uploaded document text to disk.
-    save_debug_files = folder_name.strip().lower() != "uploaded"
+    save_debug_files = not is_upload
 
     result = {
         "file": file_path.name,
@@ -133,7 +160,20 @@ def ingest_document(
             }
             for doc in documents
         ]
-        
+
+        # Freshness: one effective date per document, read before any
+        # redaction so the original text is used.
+        effective_date, date_source = extract_effective_date(
+            [p["text"] for p in pages], file_path.name,
+        )
+        logger.info(
+            "Effective date for %s: %s (source: %s)",
+            file_path.name, effective_date, date_source,
+        )
+
+        if is_upload:
+            _sanitise_uploaded_pages(pages, file_path.name)
+
         if save_debug_files:
             _write_debug_json(
                 "processed", result["institution"], file_path.stem,
@@ -218,7 +258,7 @@ def ingest_document(
         ids = [c.child_id for c in child_chunks]
         payloads = []
         for child in child_chunks:
-            # ONLY include the exact required 12 fields
+            # The 12 core fields plus the document-level freshness fields.
             payload = {
                 "institution": child.metadata.get("institution"),
                 "source_type": child.metadata.get("source_type"),
@@ -232,6 +272,8 @@ def ingest_document(
                 "child_id": child.child_id,
                 "parent_text": child.parent_text,
                 "child_text": child.child_text,
+                "effective_date": effective_date,  # ISO yyyy-mm-dd or None
+                "date_source": date_source,        # "text" | "filename" | None
             }
             payloads.append(payload)
             

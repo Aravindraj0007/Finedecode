@@ -13,8 +13,33 @@
 # =============================================================================
 
 import logging
+import time
+
+from backend.llm.usage import add_usage
 
 logger = logging.getLogger(__name__)
+
+
+def _record_usage(response, model: str, latency_ms: float) -> None:
+    """Log token counts and latency, and add them to the request's totals.
+
+    Some OpenAI-compatible providers omit `usage`; counts are then 0.
+    """
+    usage = getattr(response, "usage", None)
+    prompt_tokens = getattr(usage, "prompt_tokens", None) or 0
+    completion_tokens = getattr(usage, "completion_tokens", None) or 0
+    total_tokens = getattr(usage, "total_tokens", None) or prompt_tokens + completion_tokens
+    logger.info(
+        "[llama_api_client] LLM call complete",
+        extra={
+            "llm_model": model,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens,
+            "latency_ms": latency_ms,
+        },
+    )
+    add_usage(prompt_tokens, completion_tokens, total_tokens, latency_ms)
 
 
 def get_llm_client():
@@ -71,11 +96,14 @@ def generate_response(
         # in case JSON mode is switched off for a provider that lacks it.
         request["response_format"] = {"type": "json_object"}
 
+    started = time.perf_counter()
     try:
         response = client.chat.completions.create(**request)
     except Exception as e:
         logger.error(f"[llama_api_client] API call failed: {e}")
         raise
+    latency_ms = round((time.perf_counter() - started) * 1000, 1)
+    _record_usage(response, settings.LLM_MODEL_NAME, latency_ms)
 
     if not response.choices:
         raise ValueError("API returned an empty response.")
