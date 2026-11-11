@@ -88,6 +88,8 @@ app.add_middleware(
     # Permit only loopback origins on arbitrary development ports.
     allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=False,
+    # Let the browser read the request id so users can quote it when reporting a problem.
+    expose_headers=["X-Request-ID"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
