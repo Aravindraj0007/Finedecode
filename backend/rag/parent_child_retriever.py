@@ -290,6 +290,7 @@ def restore_parent_context(retrieval_output: dict) -> dict:
             "child_id":          child_id,
             "parent_text":       parent_text,
             "child_text":        child_text,
+            "effective_date":    result.get("effective_date"),
             "parent_child_valid": pc_valid_flag,
         }
         child_results.append(child_entry)
@@ -524,6 +525,7 @@ def retrieve_with_parent_context(
             "child_id":      payload.get("child_id", ""),
             "parent_text":   payload.get("parent_text", ""),
             "child_text":    payload.get("child_text", ""),
+            "effective_date": payload.get("effective_date"),
         })
 
     # ------------------------------------------------------------------

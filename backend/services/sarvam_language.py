@@ -30,11 +30,12 @@ LANGUAGE_PROMPT = "Which language would you like to continue in — English, Tam
 MAYURA_MAX_CHARS = 1_000
 MIN_VOICE_LANGUAGE_CONFIDENCE = 0.70
 # Code-mixed text counts as Tamil/Hindi when at least this share of its letters
-# (script code points, including vowel signs) is Indic.  0.30 accepts Indic
+# (script code points, including vowel signs) is Indic.  0.20 accepts Indic
 # sentences with English bank terms ("BSBD கணக்கு minimum balance எவ்வளவு?" is
-# 0.42) but asks when the question is mostly English with one Indic word
-# ("SBI ATM charges என்ன?" is 0.24).
-MIN_INDIC_LETTER_SHARE = 0.30
+# 0.42) and typical mixed questions ("SBI ATM charges என்ன?" is 0.24, "SBI ATM
+# कितने free transactions हैं?" is 0.27): users who type any Indic question word
+# usually want the answer in that language. Below 0.20 we ask.
+MIN_INDIC_LETTER_SHARE = 0.20
 
 _TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
 _HINDI_RE = re.compile(r"[\u0900-\u097F]")

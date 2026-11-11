@@ -22,6 +22,7 @@ from backend.services.sarvam_language import (
     prepare_voice_input,
     text_to_speech,
 )
+from backend.llm.usage import get_request_usage, start_request_usage
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,8 @@ class ChatQueryResponse(BaseModel):
     audio_content_type: str | None = None
     # Per-stage durations in milliseconds; optional so older clients are unaffected.
     timings_ms: dict[str, float] | None = None
+    # LLM calls, prompt/completion/total tokens and LLM latency for this request.
+    llm_usage: dict | None = None
     # Agent mode only (settings.AGENT_MODE): the agent asks a question back
     # instead of answering, and reports which steps it took.
     needs_clarification: bool = False
@@ -114,6 +117,8 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
     """Synchronous pipeline intentionally run in a worker thread by the route."""
     started = time.perf_counter()
     timings: dict[str, float] = {}
+    # Runs in the worker thread, so every LLM call of this request adds to it.
+    start_request_usage()
     if request.confirmed_english_text:
         logger.info("[translation] using transcript retained from language confirmation")
         prepared = PreparedInput(
@@ -180,8 +185,10 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
         result["audio_content_type"] = "audio/wav"
         timings["speech"] = _elapsed_ms(speech_started)
     timings["total"] = _elapsed_ms(started)
+    result["llm_usage"] = get_request_usage()
     # One summary line with every stage as a separate JSON field.
-    logger.info("[chat] complete", extra={f"{stage}_ms": value for stage, value in timings.items()})
+    logger.info("[chat] complete", extra={**{f"{stage}_ms": value for stage, value in timings.items()},
+                                          **(result["llm_usage"] or {})})
     return result
 
 

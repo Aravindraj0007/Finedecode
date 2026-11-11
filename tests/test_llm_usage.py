@@ -20,8 +20,12 @@ def _fake_client(usage_fields: dict | None):
 
 
 def _in_fresh_context(func):
-    """Run func in a copied context so tests never share a request's totals."""
-    return contextvars.copy_context().run(func)
+    """Run func in an empty context so tests never share a request's totals.
+
+    copy_context() would inherit usage started by other tests that call the
+    chat pipeline directly in the main thread.
+    """
+    return contextvars.Context().run(func)
 
 
 class UsageAccumulatorTests(unittest.TestCase):

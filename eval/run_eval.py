@@ -116,6 +116,10 @@ def run_question(question: dict) -> dict:
         "citations": output.get("citations", []),
         "no_results": output.get("no_results", False),
         "warning": output.get("warning"),
+        # Agent mode only (AGENT_MODE=true); absent/empty for the plain pipeline.
+        "needs_clarification": bool(output.get("needs_clarification")),
+        "clarifying_question": output.get("clarifying_question"),
+        "agent_trace": output.get("agent_trace") or [],
         **captured,
     })
     return record
@@ -179,6 +183,10 @@ def _answer_text(record: dict) -> str:
 def judge_record(question: dict, record: dict) -> dict:
     if record["needs_language_selection"] or record["error"]:
         return {"correctness": "incorrect", "faithfulness": None, "refused": False, "reason": "pipeline did not answer"}
+    if record.get("needs_clarification"):
+        # A clarifying question is not an answer; for out-of-scope questions it is
+        # an acceptable non-answer, so it counts as declining there.
+        return {"correctness": "clarified", "faithfulness": None, "refused": True, "reason": "asked a clarifying question"}
     if question["type"] == "answerable":
         evidence = "\n---\n".join(f"[{s['institution']}, {s['document_name']}, p{s['page']}] {s['parent_text'][:1500]}"
                                   for s in record["sources"]) or "(nothing retrieved)"
@@ -256,6 +264,7 @@ def summarise(scored: list[dict], price_in: float, price_out: float) -> dict:
             "cite_page_precision": _mean(r["cite_page_precision"] for r in rows),
             "has_correct_cite_page": _mean(r["has_correct_cite_page"] for r in rows),
             "language_prompt_rate": _mean(r["needs_language_selection"] for r in rows),
+            "clarification_rate": _mean(r["judge"].get("correctness") == "clarified" for r in rows),
         }
 
     prompt_tokens = [sum(u["prompt"] for u in r["usage"]) for r in scored]
@@ -277,6 +286,7 @@ def summarise(scored: list[dict], price_in: float, price_out: float) -> dict:
             "generation_p50": _pct([r["timings"].get("generation_s") for r in scored], 0.5),
         },
         "tokens_per_query": {"prompt_mean": _mean(prompt_tokens), "completion_mean": _mean(completion_tokens)},
+        "llm_calls_per_query": _mean(len(r["usage"]) for r in scored),
         "est_cost_usd": {"per_query_mean": round(statistics.fmean(costs), 6), "total": round(sum(costs), 4),
                          "assumed_price_per_1M": {"input": price_in, "output": price_out}},
         "judge_errors": sum("judge_error" in r["judge"] for r in scored),
@@ -331,7 +341,8 @@ def main() -> int:
             continue
         row = {"id": question["id"], "type": question["type"], "lang": question["lang"],
                "needs_language_selection": record["needs_language_selection"], "fallback": is_fallback(record),
-               "usage": record["usage"], "timings": record["timings"]}
+               "usage": record["usage"], "timings": record["timings"],
+               "agent_steps": [step.get("node") for step in record.get("agent_trace", [])]}
         if question["type"] == "answerable":
             row.update(retrieval_metrics(question, record))
             row.update(citation_metrics(question, record, args.citation_page_base))
