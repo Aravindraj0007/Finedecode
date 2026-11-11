@@ -33,6 +33,7 @@
 #   - config                   : Chunking parameters
 # =============================================================================
 
+import bisect
 import hashlib
 import logging
 from dataclasses import dataclass, field
@@ -54,6 +55,11 @@ class ParentChunk:
     parent_id: str
     text: str
     metadata: dict = field(default_factory=dict)
+    # Character offset of this parent in the joined document text and the
+    # page boundaries of that text; used to give children their own page.
+    start_index: int = 0
+    page_starts: list[int] = field(default_factory=list)
+    page_numbers: list[int] = field(default_factory=list)
 
 
 @dataclass
@@ -82,6 +88,24 @@ def _generate_doc_id(document_name: str) -> str:
     return hashlib.md5(document_name.encode()).hexdigest()[:8]
 
 
+def _page_at(offset: int, page_starts: list[int], page_numbers: list[int]) -> int:
+    """Return the page number containing a character offset of the joined text."""
+    # page_starts is sorted; the page is the last one starting at or before offset.
+    idx = bisect.bisect_right(page_starts, offset) - 1
+    return page_numbers[max(idx, 0)]
+
+
+def _page_span(
+    start: int, length: int, page_starts: list[int], page_numbers: list[int]
+) -> tuple[int, int]:
+    """Return (page, page_end) for a chunk starting at `start` with `length` chars."""
+    end = start + max(length, 1) - 1
+    return (
+        _page_at(start, page_starts, page_numbers),
+        _page_at(end, page_starts, page_numbers),
+    )
+
+
 def create_parent_chunks(
     pages: list[dict],
     institution: str,
@@ -93,8 +117,9 @@ def create_parent_chunks(
     Split document pages into coarse-grained parent chunks.
 
     All page texts are concatenated before splitting, so parent chunks
-    may span page boundaries.  Each parent carries the base metadata
-    from the first page (institution, bank, source_type, etc.).
+    may span page boundaries.  The character offset where each page starts
+    is recorded, so every parent gets "page" (the page it starts on) and
+    "page_end" (the page it ends on), both 0-based.
 
     Args:
         pages         : List of dicts with "text" (str) and "metadata" (dict).
@@ -106,14 +131,26 @@ def create_parent_chunks(
     Returns:
         A list of ParentChunk objects.
     """
-    chunk_size = chunk_size or settings.PARENT_CHUNK_SIZE
-    chunk_overlap = chunk_overlap or settings.PARENT_CHUNK_OVERLAP
+    chunk_size = chunk_size if chunk_size is not None else settings.PARENT_CHUNK_SIZE
+    chunk_overlap = chunk_overlap if chunk_overlap is not None else settings.PARENT_CHUNK_OVERLAP
 
     # -------------------------------------------------------------------------
-    # Concatenate all pages into a single text for splitting.
-    # We preserve page markers so parent→page mapping is possible later.
+    # Concatenate all pages into a single text for splitting, remembering the
+    # character offset at which each page starts.
     # -------------------------------------------------------------------------
-    full_text = "\n\n".join(p["text"] for p in pages if p["text"].strip())
+    separator = "\n\n"
+    page_texts: list[str] = []
+    page_starts: list[int] = []
+    page_numbers: list[int] = []
+    offset = 0
+    for position, page in enumerate(pages):
+        if not page["text"].strip():
+            continue
+        page_starts.append(offset)
+        page_numbers.append(page.get("metadata", {}).get("page", position))
+        page_texts.append(page["text"])
+        offset += len(page["text"]) + len(separator)
+    full_text = separator.join(page_texts)
 
     if not full_text.strip():
         logger.warning("No text content found for %s — skipping.", document_name)
@@ -127,8 +164,11 @@ def create_parent_chunks(
         chunk_overlap=chunk_overlap,
         separators=["\n\n", "\n", ". ", " ", ""],
         length_function=len,
+        add_start_index=True,
     )
-    parent_texts = splitter.split_text(full_text)
+    # create_documents searches for each chunk only after the previous one,
+    # so repeated text (e.g. headers on every page) gets the right offset.
+    parent_docs = splitter.create_documents([full_text])
 
     # -------------------------------------------------------------------------
     # Build ParentChunk objects with deterministic IDs
@@ -137,13 +177,20 @@ def create_parent_chunks(
     base_metadata = pages[0]["metadata"] if pages else {}
 
     parent_chunks: list[ParentChunk] = []
-    for idx, text in enumerate(parent_texts):
+    for idx, doc in enumerate(parent_docs):
         parent_id = f"{institution}_{doc_id}_P{idx + 1:04d}"
+        start = doc.metadata["start_index"]
+        page, page_end = _page_span(
+            start, len(doc.page_content), page_starts, page_numbers
+        )
         parent_chunks.append(
             ParentChunk(
                 parent_id=parent_id,
-                text=text,
-                metadata={**base_metadata},
+                text=doc.page_content,
+                metadata={**base_metadata, "page": page, "page_end": page_end},
+                start_index=start,
+                page_starts=page_starts,
+                page_numbers=page_numbers,
             )
         )
 
@@ -179,8 +226,10 @@ def create_child_chunks(
     Returns:
         A list of ChildChunk objects, each linked to its parent via parent_id.
     """
-    child_chunk_size = child_chunk_size or settings.CHILD_CHUNK_SIZE
-    child_chunk_overlap = child_chunk_overlap or settings.CHILD_CHUNK_OVERLAP
+    child_chunk_size = child_chunk_size if child_chunk_size is not None else settings.CHILD_CHUNK_SIZE
+    child_chunk_overlap = (
+        child_chunk_overlap if child_chunk_overlap is not None else settings.CHILD_CHUNK_OVERLAP
+    )
 
     # -------------------------------------------------------------------------
     # Create the child splitter (applied to EACH parent individually)
@@ -190,6 +239,7 @@ def create_child_chunks(
         chunk_overlap=child_chunk_overlap,
         separators=["\n\n", "\n", ". ", " ", ""],
         length_function=len,
+        add_start_index=True,
     )
 
     all_children: list[ChildChunk] = []
@@ -198,17 +248,27 @@ def create_child_chunks(
         # -----------------------------------------------------------------
         # Split THIS parent's text into children
         # -----------------------------------------------------------------
-        child_texts = child_splitter.split_text(parent.text)
+        child_docs = child_splitter.create_documents([parent.text])
 
-        for child_idx, child_text in enumerate(child_texts):
+        for child_idx, doc in enumerate(child_docs):
             child_id = f"{parent.parent_id}_C{child_idx + 1:04d}"
+            metadata = {**parent.metadata}
+
+            # A child's page is where the child itself starts, which may be
+            # later than its parent's first page.
+            if parent.page_starts:
+                start = parent.start_index + doc.metadata["start_index"]
+                metadata["page"], metadata["page_end"] = _page_span(
+                    start, len(doc.page_content),
+                    parent.page_starts, parent.page_numbers,
+                )
 
             child = ChildChunk(
                 child_id=child_id,
                 parent_id=parent.parent_id,
-                child_text=child_text,
+                child_text=doc.page_content,
                 parent_text=parent.text,
-                metadata={**parent.metadata},
+                metadata=metadata,
             )
             all_children.append(child)
 
