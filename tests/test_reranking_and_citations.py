@@ -28,8 +28,9 @@ class RerankingAndCitationTests(unittest.TestCase):
         self.assertEqual(model.pairs[1], ("query", "second"))
 
     def test_only_retrieved_clause_citations_are_exposed(self):
+        # Sources store 0-based pages; the LLM cites the 1-based page it was shown.
         sources = [{
-            "institution": "SBI", "document_name": "fees.pdf", "page": 4,
+            "institution": "SBI", "document_name": "fees.pdf", "page": 3,
             "parent_text": "SBI requires a minimum balance of Rs. 1,000 in this account.",
         }]
         citations = _verified_citations([
@@ -38,6 +39,7 @@ class RerankingAndCitationTests(unittest.TestCase):
         ], sources)
         self.assertEqual(len(citations), 1)
         self.assertEqual(citations[0]["bank"], "SBI")
+        self.assertEqual(citations[0]["page"], 4)
 
     def test_no_evidence_response_can_be_uncited_without_allowing_factual_claims(self):
         self.assertTrue(_is_no_evidence_answer("The context does not provide the minimum balance."))
