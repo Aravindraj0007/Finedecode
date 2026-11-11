@@ -1,0 +1,41 @@
+# FinDecode: API + web UI on CPU.
+#   docker compose up --build        -> UI http://localhost:8080, API http://localhost:8000
+# Prerequisites: a filled-in .env (copy .env.example) and, for answers, an
+# ingested index in ./qdrant_db (see docs/DEVELOPMENT.md). Models download
+# into ./models on first use and are reused afterwards.
+services:
+  backend:
+    build:
+      context: .
+      target: backend
+    image: findecode-api
+    env_file: .env
+    # These override .env so the container always runs on CPU with the
+    # mounted paths, even if .env was written for a local GPU setup.
+    environment:
+      EMBEDDING_DEVICE: cpu
+      RERANKER_DEVICE: cpu
+      QDRANT_PATH: /app/qdrant_db
+      EMBEDDING_CACHE_DIR: /app/models/embeddings
+      RERANKER_CACHE_DIR: /app/models/embeddings
+      HF_HOME: /app/models/hf
+    volumes:
+      - ./models:/app/models
+      - ./qdrant_db:/app/qdrant_db
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      target: frontend
+      args:
+        # Called from the browser, so it is the host-visible API address.
+        VITE_API_BASE_URL: http://localhost:8000
+    image: findecode-web
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    restart: unless-stopped

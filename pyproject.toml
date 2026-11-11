@@ -1,18 +1,19 @@
 [project]
 name = "findecode"
 version = "0.1.0"
-description = "Add your description here"
+description = "FinDecode: a FastAPI RAG assistant that answers Indian retail-banking questions with cited evidence from bank and RBI documents."
 readme = "README.md"
 requires-python = ">=3.10,<3.11"
+# Single source of truth for dependencies. requirements.txt is generated from
+# this file (see Makefile `requirements`), never edited by hand.
 dependencies = [
     "fastapi==0.115.12",
     "langchain==0.3.25",
     "langchain-community==0.3.24",
     "langchain-core==0.3.59",
     "langchain-text-splitters==0.3.8",
+    "langgraph>=0.4,<0.5",
     "openai==1.82.0",
-    "paddleocr==2.9.1",
-    "paddlepaddle==3.0.0",
     "pillow==11.2.1",
     "pydantic==2.11.4",
     "pydantic-settings==2.9.1",
@@ -23,19 +24,76 @@ dependencies = [
     "qdrant-client==1.14.2",
     "sarvamai>=0.1.30",
     "sentence-transformers==4.1.0",
+    # 2.6.0 is the version the project was developed and evaluated with;
+    # sentence-transformers 4.1.0 only needs torch>=1.11.
     "torch==2.6.0",
     "uvicorn[standard]==0.34.3",
 ]
 
+[dependency-groups]
+# Installed by `uv sync` by default (uv's dev group); skipped with `--no-dev`
+# (the Docker image does that).
+dev = [
+    "fpdf2>=2.8,<3",      # scripts/build_raw_pdfs.py renders the eval corpus to PDF
+    "httpx>=0.28,<0.29",  # required by fastapi.testclient.TestClient
+    "pytest>=8",
+    "ruff==0.17.4",       # pinned so local and CI lint results match
+]
+
+# -----------------------------------------------------------------------------
+# PyTorch: CPU wheels on every platform by default.
+# The default PyPI torch wheel on Linux bundles CUDA (~2.5 GB of nvidia-*
+# packages) that a CPU-only machine or the Docker image never uses. The
+# `explicit = true` flag means only torch is fetched from this index; all other
+# packages still come from PyPI. To use a GPU, see docs/DEVELOPMENT.md.
+# -----------------------------------------------------------------------------
 [tool.uv.sources]
-torch = { index = "pytorch-cu124" }
+torch = { index = "pytorch-cpu" }
 
 [[tool.uv.index]]
-name = "pytorch-cu124"
-url = "https://download.pytorch.org/whl/cu124"
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
-[tool.uv]
-environments = [
-    "sys_platform == 'win32'"
+# -----------------------------------------------------------------------------
+# Ruff: one fast tool for linting (replaces flake8 + isort + pyupgrade).
+# Rule families: E (pycodestyle errors), F (pyflakes: unused names, undefined
+# names), I (import order), B (bugbear: likely bugs), UP (pyupgrade).
+# The ignores below exist only so `ruff check` passes on the code as it is
+# today without a repo-wide reformat while other work is in flight.
+# TODO: tighten once open branches are merged: run `ruff check --fix`, then
+# drop the ignores one by one (start with F541, UP015, I001, UP045).
+# -----------------------------------------------------------------------------
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+extend-exclude = ["frontend", "models", "qdrant_db", "data", ".eval"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = [
+    "E501",   # line too long: 26 hits; formatter-level concern, not a bug
+    "E402",   # import not at top: scripts/main.py set sys.path / load .env first on purpose
+    "I001",   # unsorted imports: 25 hits, auto-fixable later
+    "F541",   # f-string without placeholders: harmless, auto-fixable later
+    "UP015",  # redundant open() mode: cosmetic
+    "UP033",  # lru_cache(maxsize=None) -> cache: cosmetic
+    "UP035",  # deprecated typing import: cosmetic
+    "UP045",  # Optional[X] -> X | None: 37 hits, cosmetic
+    "B905",   # zip() without strict=: review each call before enabling
+    "B008",   # call in default arg: FastAPI's File()/Depends() idiom, keep ignored
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Known findings in existing code, kept visible here rather than silenced inline.
+# TODO: fix in the owning branch and remove each entry.
+"backend/ingestion/ingest_bank.py" = ["F841"]       # unused summary variables
+"backend/rag/context_builder.py" = ["F401", "E741"] # unused Optional; variable named `l`
+"backend/services/sarvam_language.py" = ["B023"]    # lambda called within the same loop iteration: false positive
+"scripts/test_retrieval.py" = ["F401"]              # manual debug script with leftover imports
+"scripts/validate_retrieval.py" = ["F401"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Lets `uv run pytest` import `backend`/`config` without installing the project.
+pythonpath = ["."]
