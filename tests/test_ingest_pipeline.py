@@ -1,0 +1,131 @@
+"""Re-ingestion, payload and debug-file behaviour of the ingestion pipeline.
+
+Uses an in-memory Qdrant client and fake PDF pages / embeddings, so no
+model is loaded and no real document is read.
+"""
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from langchain_core.documents import Document
+from qdrant_client import QdrantClient
+
+from backend.ingestion import ingest_pipeline
+from backend.rag import qdrant_manager
+
+COLLECTION = "test_collection"
+DIM = 4
+
+
+def _fake_pages(folder: str, file_name: str, page_texts: list[str]) -> list[Document]:
+    institution = "UPLOADED" if folder == "uploaded" else folder.upper()
+    return [
+        Document(
+            page_content=text,
+            metadata={
+                "institution": institution,
+                "source_type": "bank",
+                "source": "official",
+                "document_name": file_name,
+                "document_type": "pdf",
+                "category": "Unknown",
+                "page": number,
+            },
+        )
+        for number, text in enumerate(page_texts)
+    ]
+
+
+def _fake_embed(texts: list[str]) -> list[list[float]]:
+    return [[1.0, 0.0, 0.0, 0.0] for _ in texts]
+
+
+def _all_payloads(client: QdrantClient) -> list[dict]:
+    points, _ = client.scroll(COLLECTION, limit=1000, with_payload=True)
+    return [p.payload for p in points]
+
+
+class IngestPipelineTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.client = QdrantClient(":memory:")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data_dir = Path(self.tmp.name)
+        patches = [
+            patch.object(qdrant_manager, "_client", self.client),
+            patch.object(ingest_pipeline, "DATA_DIR", self.data_dir),
+            patch.object(ingest_pipeline, "get_vector_dimension", return_value=DIM),
+            patch.object(ingest_pipeline, "embed_texts", side_effect=_fake_embed),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    def _ingest(self, folder: str, file_name: str, page_texts: list[str]) -> dict:
+        pages = _fake_pages(folder, file_name, page_texts)
+        with patch.object(ingest_pipeline, "load_pdf", return_value=pages):
+            return ingest_pipeline.ingest_document(Path(file_name), folder, COLLECTION)
+
+    def test_reingesting_a_shorter_document_removes_stale_points(self) -> None:
+        long_text = ["word " * 1500, "more " * 1500]
+        first = self._ingest("sbi", "doc.pdf", long_text)
+        self.assertEqual(first["status"], "success", first["message"])
+        self._ingest("sbi", "other.pdf", ["other text"])
+        before = len(_all_payloads(self.client))
+
+        second = self._ingest("sbi", "doc.pdf", ["short text"])
+        self.assertEqual(second["status"], "success", second["message"])
+
+        payloads = _all_payloads(self.client)
+        doc_points = [p for p in payloads if p["document_name"] == "doc.pdf"]
+        self.assertEqual(len(doc_points), second["child_chunks"])
+        self.assertEqual(doc_points[0]["child_text"], "short text")
+        # The other document is untouched.
+        self.assertEqual(len([p for p in payloads if p["document_name"] == "other.pdf"]), 1)
+        self.assertLess(len(payloads), before)
+
+    def test_payload_includes_page_and_page_end(self) -> None:
+        self._ingest("sbi", "pages.pdf", ["first page " * 30, "second page " * 30])
+        payloads = _all_payloads(self.client)
+        self.assertTrue(all("page_end" in p for p in payloads))
+        self.assertEqual({p["page"] for p in payloads}, {0, 1})
+
+    def test_uploaded_documents_write_no_debug_files(self) -> None:
+        result = self._ingest("uploaded", "private.pdf", ["secret statement text"])
+        self.assertEqual(result["status"], "success", result["message"])
+        self.assertEqual(list(self.data_dir.rglob("*")), [])
+
+    def test_bank_documents_write_debug_files_under_data_dir(self) -> None:
+        self._ingest("sbi", "public.pdf", ["public text"])
+        for kind in ("processed", "chunks", "metadata"):
+            self.assertTrue((self.data_dir / kind / "SBI" / "public.json").exists(), kind)
+
+
+class DeleteDocumentPointsTests(unittest.TestCase):
+    def test_missing_collection_is_a_no_op(self) -> None:
+        with patch.object(qdrant_manager, "_client", QdrantClient(":memory:")):
+            qdrant_manager.delete_document_points("does_not_exist", "SBI", "x.pdf")
+
+    def test_only_matching_institution_and_document_are_deleted(self) -> None:
+        client = QdrantClient(":memory:")
+        with patch.object(qdrant_manager, "_client", client):
+            qdrant_manager.create_collection(COLLECTION, vector_size=DIM)
+            qdrant_manager.upsert_vectors(
+                COLLECTION,
+                ids=["a", "b", "c"],
+                vectors=_fake_embed(["a", "b", "c"]),
+                payloads=[
+                    {"institution": "SBI", "document_name": "x.pdf"},
+                    {"institution": "HDFC", "document_name": "x.pdf"},
+                    {"institution": "SBI", "document_name": "y.pdf"},
+                ],
+            )
+            qdrant_manager.delete_document_points(COLLECTION, "SBI", "x.pdf")
+            left = {(p["institution"], p["document_name"]) for p in _all_payloads(client)}
+        self.assertEqual(left, {("HDFC", "x.pdf"), ("SBI", "y.pdf")})
+
+
+if __name__ == "__main__":
+    unittest.main()
