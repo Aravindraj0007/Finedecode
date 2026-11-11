@@ -203,16 +203,6 @@
   font-size: 0.88rem;
 }
 
-.link-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 /* ---------- Messages ---------- */
 
 .message-list {
@@ -560,134 +550,6 @@
   background: var(--primary-soft);
 }
 
-/* ---------- Comparison (synthetic demo) ---------- */
-
-.compare-panel {
-  margin-top: 18px;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-}
-
-.compare-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.compare-head h2 {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.synthetic-label {
-  display: inline-block;
-  margin: 6px 0 0;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.compare-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.compare-fields label {
-  display: grid;
-  gap: 4px;
-  color: var(--ink-soft);
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-
-.compare-fields select {
-  width: 100%;
-  padding: 9px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-}
-
-.compare-checks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 14px 0;
-  padding: 0;
-  border: 0;
-  font-size: 0.9rem;
-}
-
-.compare-checks legend {
-  margin-bottom: 6px;
-  padding: 0;
-  color: var(--ink-soft);
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-
-.compare-checks label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.primary-button {
-  padding: 10px 18px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--primary);
-  color: var(--on-primary);
-  font-weight: 600;
-  transition: background-color 0.15s;
-}
-
-.primary-button:hover:not(:disabled) {
-  background: var(--primary-hover);
-}
-
-.primary-button:disabled {
-  opacity: 0.5;
-}
-
-.comparison {
-  margin-top: 4px;
-}
-
-.comparison-table {
-  margin-top: 12px;
-  overflow-x: auto;
-}
-
-.comparison-table table {
-  width: 100%;
-  min-width: 520px;
-  border-collapse: collapse;
-  font-size: 0.85rem;
-}
-
-.comparison-table th,
-.comparison-table td {
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-}
-
-.comparison-table thead th {
-  background: var(--surface-2);
-}
-
 /* ---------- Errors ---------- */
 
 .error-banner {
@@ -845,30 +707,6 @@
   font-size: 0.88rem;
 }
 
-.mention-option {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  width: min(380px, 100%);
-  margin-bottom: 8px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-  text-align: left;
-}
-
-.mention-option:hover {
-  border-color: var(--primary);
-}
-
-.mention-option span {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
 /* ---------- Chips ---------- */
 
 .status-chips {
@@ -967,6 +805,5 @@
   .bubble { padding: 14px; }
   .message.user .bubble { max-width: 92%; }
   .composer-hint { display: none; }
-  .compare-fields { grid-template-columns: 1fr; }
   .citation-page { margin-left: 0; }
 }

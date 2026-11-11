@@ -13,7 +13,7 @@ const STEPS = [
 ]
 
 /** First-run empty state: what FinDecode does, example questions, how it works. */
-export default function WelcomePanel({ onAsk, onOpenCompare, disabled }) {
+export default function WelcomePanel({ onAsk, disabled }) {
   return (
     <section className="welcome" aria-labelledby="welcome-title">
       <h2 id="welcome-title">Clear answers about your bank's rules</h2>
@@ -45,8 +45,7 @@ export default function WelcomePanel({ onAsk, onOpenCompare, disabled }) {
 
       <p className="welcome-footnote">
         Works in English, <span lang="hi">हिन्दी</span> and <span lang="ta">தமிழ்</span> — type or use the microphone.
-        Attach your own bank PDF to ask about it, or{' '}
-        <button type="button" className="link-button" onClick={onOpenCompare}>compare banks (demo data)</button>.
+        Attach your own bank PDF to ask about it.
       </p>
     </section>
   )

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import ChatMessage from './components/ChatMessage.jsx'
-import ComparePanel from './components/ComparePanel.jsx'
 import Composer from './components/Composer.jsx'
 import HealthBadge from './components/HealthBadge.jsx'
 import WelcomePanel from './components/WelcomePanel.jsx'
@@ -19,7 +18,6 @@ export default function App() {
   const [scopedDocument, setScopedDocument] = useState(null) // last uploaded PDF, if any
   const [uploadingName, setUploadingName] = useState('')
   const [includeAudio, setIncludeAudio] = useState(false)
-  const [compareOpen, setCompareOpen] = useState(false)
   const [clarification, setClarification] = useState(null) // { question, originalQuery }
   const sendingRef = useRef(false) // blocks double-submit before React re-renders
   const audioUrlsRef = useRef([])
@@ -32,7 +30,7 @@ export default function App() {
   useEffect(() => {
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     endRef.current?.scrollIntoView({ block: 'end', behavior: reduceMotion ? 'auto' : 'smooth' })
-  }, [messages, isSending, compareOpen])
+  }, [messages, isSending])
 
   function addMessage(message) {
     setMessages((current) => [...current, { id: newMessageId(), ...message }])
@@ -143,12 +141,6 @@ export default function App() {
     addMessage({ role: 'note', text: 'Searching all bank and RBI documents again.' })
   }
 
-  function completeCompare(result, requestText) {
-    addMessage({ role: 'user', text: requestText })
-    addMessage({ role: 'assistant', answer: result.summary, comparison: result })
-    setCompareOpen(false)
-  }
-
   const isEmpty = messages.length === 0 && !isSending
 
   return (
@@ -165,9 +157,7 @@ export default function App() {
       </header>
 
       <main className="conversation">
-        {isEmpty && !compareOpen && (
-          <WelcomePanel onAsk={askExample} onOpenCompare={() => setCompareOpen(true)} disabled={isSending} />
-        )}
+        {isEmpty && <WelcomePanel onAsk={askExample} disabled={isSending} />}
 
         <div className="message-list" role="log" aria-live="polite" aria-label="Conversation">
           {messages.map((message) => (
@@ -183,8 +173,6 @@ export default function App() {
             </article>
           )}
         </div>
-
-        {compareOpen && <ComparePanel onComplete={completeCompare} onClose={() => setCompareOpen(false)} />}
 
         {error && (
           <div className="error-banner" role="alert">
@@ -207,7 +195,6 @@ export default function App() {
         onCancelClarification={() => setClarification(null)}
         includeAudio={includeAudio}
         onIncludeAudioChange={setIncludeAudio}
-        onOpenCompare={() => setCompareOpen(true)}
         onError={setError}
       />
     </div>

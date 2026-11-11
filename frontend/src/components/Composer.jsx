@@ -27,7 +27,7 @@ function SendIcon() {
 }
 
 /**
- * The message box: text, voice recording, PDF attach and the "@compare" shortcut.
+ * The message box: text, voice recording and PDF attach.
  * Enter sends, Shift+Enter adds a new line.
  */
 export default function Composer({
@@ -42,7 +42,6 @@ export default function Composer({
   onCancelClarification,
   includeAudio,
   onIncludeAudioChange,
-  onOpenCompare,
   onError,
 }) {
   const [draft, setDraft] = useState('')
@@ -58,7 +57,6 @@ export default function Composer({
     if (clarification) textareaRef.current?.focus()
   }, [clarification])
 
-  const showMention = draft.startsWith('@')
   const canSend = !busy && !isRecording && (draft.trim().length > 0 || Boolean(audioFile))
 
   function submit(event) {
@@ -114,11 +112,6 @@ export default function Composer({
     if (file) onPickPdf(file)
   }
 
-  function openCompare() {
-    setDraft('')
-    onOpenCompare()
-  }
-
   let placeholder = 'Ask about charges, limits, interest or rules…'
   if (clarification) placeholder = 'Type your answer…'
   if (audioFile) placeholder = 'Voice note ready — press Send'
@@ -131,12 +124,6 @@ export default function Composer({
           <span><strong>Replying to:</strong> {clarification.question}</span>
           <button type="button" className="chip-remove" onClick={onCancelClarification} aria-label="Cancel reply">×</button>
         </div>
-      )}
-      {showMention && (
-        <button className="mention-option" type="button" onClick={openCompare}>
-          <strong>@compare</strong>
-          <span>Compare banks side by side (synthetic demo data)</span>
-        </button>
       )}
       <form className="composer-box" onSubmit={submit}>
         <input ref={fileInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={pickFile} />
@@ -188,7 +175,7 @@ export default function Composer({
           audioFile={audioFile}
           onClearAudio={() => setAudioFile(null)}
         />
-        <p id="composer-hint" className="composer-hint">Enter to send · Shift+Enter for a new line · type @ to compare banks</p>
+        <p id="composer-hint" className="composer-hint">Enter to send · Shift+Enter for a new line</p>
         <label className="speak-toggle">
           <input type="checkbox" checked={includeAudio} onChange={(event) => onIncludeAudioChange(event.target.checked)} />
           Read answers aloud

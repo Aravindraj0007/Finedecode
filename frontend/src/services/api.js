@@ -83,19 +83,3 @@ export function uploadDocument(file) {
 export function getHealth() {
   return request('/api/health', { timeoutMs: HEALTH_TIMEOUT_MS, okStatuses: [503] })
 }
-
-// --- Synthetic demo comparison (not official bank data) ---
-export function getCompareCategories() {
-  return request('/api/compare/categories')
-}
-
-export function getCompareBanks() {
-  return request('/api/compare/banks')
-}
-
-export function runComparison({ category, primaryBank, compareBanks }) {
-  return request('/api/compare', {
-    method: 'POST',
-    json: { category, primary_bank: primaryBank, compare_banks: compareBanks },
-  })
-}

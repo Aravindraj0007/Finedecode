@@ -44,7 +44,6 @@ from backend.utils.logger import configure_logging, request_id_var
 configure_logging()
 
 from backend.api.chat import router as chat_router
-from backend.api.compare import router as compare_router
 from backend.api.upload import router as upload_router
 from backend.api.health import router as health_router
 
@@ -136,7 +135,6 @@ async def request_context_middleware(request: Request, call_next):
 #   - /api/health  : Health check endpoint
 # ---------------------------------------------------------------------------
 app.include_router(chat_router, prefix="/api/chat", tags=["Chat"])
-app.include_router(compare_router, prefix="/api/compare", tags=["Synthetic comparison demo"])
 app.include_router(upload_router, prefix="/api/upload", tags=["Upload"])
 app.include_router(health_router, prefix="/api/health", tags=["Health"])
 

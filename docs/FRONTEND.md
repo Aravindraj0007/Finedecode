@@ -40,20 +40,19 @@ frontend/
       audio.js               voice note -> base64, audio_base64 -> playable URL
     components/
       WelcomePanel.jsx       first-run empty state: intro, example questions, how it works
-      ChatMessage.jsx        one user / assistant / note message (incl. synthetic comparison table)
+      ChatMessage.jsx        one user / assistant / note message
       Citations.jsx          source cards: bank badge, document, "Page N", quoted clause
       AgentTrace.jsx         collapsible "How this answer was found" (agent steps + timings)
       LanguageChoice.jsx     English / हिन्दी / தமிழ் buttons when voice language is unclear
-      Composer.jsx           text box, attach PDF, microphone, send, @compare shortcut
+      Composer.jsx           text box, attach PDF, microphone, send
       UploadStatus.jsx       chips: uploading, active PDF scope (removable), voice note ready
       HealthBadge.jsx        polls /api/health every 60 s
-      ComparePanel.jsx       @compare form (synthetic demo data)
 ```
 
 ### Data flow
 
 `App.jsx` owns the message list. Components receive data and callbacks as props; only
-`App`, `ComparePanel` and `HealthBadge` call the API, always through `services/api.js`.
+`App` and `HealthBadge` call the API, always through `services/api.js`.
 
 ## API contract used
 
@@ -70,7 +69,6 @@ All requests go through `request()` in `services/api.js`, which:
 | `askQuestion(payload)` | `POST /api/chat/query` | Body: `query`, or `audio_base64` + `audio_filename`, or `confirmed_english_text` + `language`; plus optional `document_name`, `include_audio_response`. |
 | `uploadDocument(file)` | `POST /api/upload/document` | multipart `file`. Client checks `.pdf` extension, PDF MIME type and size ≤ 20 MB first; the server also checks the `%PDF` magic bytes. |
 | `getHealth()` | `GET /api/health` | 200 `healthy` or 503 `degraded` (both have a body). Network failure = offline. |
-| `getCompareCategories()`, `getCompareBanks()`, `runComparison()` | `/api/compare/*` | Synthetic demo dataset; always labelled "Synthetic demo data — not official bank offers". |
 
 How chat response fields are shown:
 
@@ -96,7 +94,7 @@ composer has a × button to go back to searching all documents.
 - Double submit is blocked with a ref (not just disabled state), and Send shows a spinner while waiting.
 - The message list is `role="log"` (polite live region); errors use `role="alert"` and can be dismissed.
 - Icon buttons have `aria-label`s and tooltips; all controls have visible `:focus-visible` rings.
-- Layout works from 360 px wide; the comparison table scrolls horizontally inside its card.
+- Layout works from 360 px wide.
 - Animations are disabled when the user prefers reduced motion.
 
 ## Design choices

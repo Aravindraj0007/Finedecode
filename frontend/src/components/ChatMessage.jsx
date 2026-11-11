@@ -6,34 +6,6 @@ import { LANGUAGE_NAMES } from '../utils.js'
 // Model text is always rendered as plain text (never as HTML).
 // Line breaks are kept by `white-space: pre-wrap` on .message-text.
 
-function ComparisonTable({ result }) {
-  return (
-    <div className="comparison">
-      <p className="synthetic-label">Synthetic demo data — not official bank offers</p>
-      <div className="comparison-table">
-        <table>
-          <caption className="visually-hidden">{result.summary}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Parameter</th>
-              {result.banks.map((bank) => <th scope="col" key={bank}>{result.bank_names[bank]}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {result.comparison.map((row) => (
-              <tr key={row.parameter}>
-                <th scope="row">{row.parameter}</th>
-                {result.banks.map((bank) => <td key={bank}>{row[bank]}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {result.limitations?.map((note) => <p className="disclaimer" key={note}>{note}</p>)}
-    </div>
-  )
-}
-
 function AssistantBody({ message, onChooseLanguage, busy }) {
   if (message.needs_language_selection) {
     return <LanguageChoice prompt={message.answer} onChoose={(code) => onChooseLanguage(message, code)} disabled={busy} />
@@ -46,15 +18,6 @@ function AssistantBody({ message, onChooseLanguage, busy }) {
         <p className="message-text">{message.clarifying_question || message.answer}</p>
         <p className="hint">Type your reply in the box below.</p>
       </div>
-    )
-  }
-
-  if (message.comparison) {
-    return (
-      <>
-        <p className="message-text">{message.answer}</p>
-        <ComparisonTable result={message.comparison} />
-      </>
     )
   }
 
@@ -94,7 +57,7 @@ export default function ChatMessage({ message, onChooseLanguage, onPlay, busy })
     )
   }
 
-  const canPlay = !message.needs_language_selection && !message.needs_clarification && !message.comparison
+  const canPlay = !message.needs_language_selection && !message.needs_clarification
   return (
     <article className="message assistant" aria-label="FinDecode replied">
       <div className="avatar" aria-hidden="true">F</div>
