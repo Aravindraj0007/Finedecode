@@ -22,12 +22,16 @@ uvicorn[standard]==0.34.3
 # LangChain          : Core framework for building LLM-powered applications.
 # LangChain-Community: Community-maintained integrations (PyPDFLoader, etc.).
 #
-# Note: LangGraph is NOT used. FinDecode uses a rule-based request classifier
-# for routing instead of a LangGraph Supervisor Agent.
+# LangGraph          : Optional agent graph (backend/agent/, AGENT_MODE=true).
+#                      Request routing itself stays rule-based.
 # -----------------------------------------------------------------------------
 langchain==0.3.25
 langchain-community==0.3.24
 langchain-core==0.3.59
+langgraph>=0.4,<0.5
+# Recent checkpoint releases (seen: 4.3.1) use langchain-core 1.x APIs and fail
+# to import with core 0.3.x; 2.x is the line built for core 0.3.
+langgraph-checkpoint>=2.0.26,<3
 
 
 # -----------------------------------------------------------------------------

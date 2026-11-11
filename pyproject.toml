@@ -10,6 +10,8 @@ dependencies = [
     "langchain-community==0.3.24",
     "langchain-core==0.3.59",
     "langchain-text-splitters==0.3.8",
+    "langgraph>=0.4,<0.5",
+    "langgraph-checkpoint>=2.0.26,<3",
     "openai==1.82.0",
     "paddleocr==2.9.1",
     "paddlepaddle==3.0.0",

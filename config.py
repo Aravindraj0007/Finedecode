@@ -75,6 +75,14 @@ class Settings(BaseSettings):
     # Disable client retries below; this is a per-call deadline, not a whole
     # pipeline deadline, so a slow provider cannot silently consume the request.
     LLM_TIMEOUT_SECONDS: float = 35.0
+    # Route chat through the LangGraph agent (backend/agent/) instead of the
+    # fixed retrieve -> generate pipeline. Off by default until the eval
+    # shows it is better; see docs/AGENT.md.
+    AGENT_MODE: bool = False
+    # Agent only: a top rerank score below this counts as weak evidence and
+    # triggers one query rewrite + retry. Not a refusal threshold (that is
+    # MIN_RERANK_SCORE). Starting value; calibrate on eval data.
+    AGENT_WEAK_EVIDENCE_SCORE: float = 0.2
 
     # -------------------------------------------------------------------------
     # Sarvam AI Configuration (translation, speech-to-text, text-to-speech)
