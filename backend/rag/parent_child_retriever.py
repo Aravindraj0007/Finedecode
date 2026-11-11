@@ -39,7 +39,7 @@
 # Dependencies:
 #   - backend.ingestion.embedder  : embed_query (BAAI/bge-m3 singleton)
 #   - backend.rag.qdrant_manager  : search_vectors
-#   - backend.rag.metadata_filter : build_filter, build_multi_institution_filter
+#   - backend.rag.metadata_filter : build_filter
 # =============================================================================
 
 import logging
@@ -47,7 +47,7 @@ import unicodedata
 from typing import Optional
 
 from backend.ingestion.embedder import embed_query
-from backend.rag.metadata_filter import build_filter, build_multi_institution_filter
+from backend.rag.metadata_filter import build_filter
 from backend.rag.qdrant_manager import search_vectors
 from backend.rag.reranker import rerank_results
 from config import settings
@@ -310,7 +310,7 @@ def restore_parent_context(retrieval_output: dict) -> dict:
                 "category":        result.get("category", ""),
                 "page":            result.get("page", 0),
                 "parent_text":     parent_text,
-            "best_child_score": score,   # first child is highest-scored
+                "best_child_score": score,   # first child is highest-scored
             }
         # If already seen, update best_child_score if this child scores higher
         # (results arrive in descending score order, so this rarely fires)
@@ -352,6 +352,7 @@ def retrieve_with_parent_context(
     document_name: Optional[str] = None,
     score_threshold: float = RETRIEVAL_SCORE_THRESHOLD,
     collection_name: Optional[str] = None,
+    fallback_without_institution: bool = False,
 ) -> dict:
     """
     End-to-end retrieval: embed query → search Qdrant → restore parent context.
@@ -368,6 +369,9 @@ def retrieve_with_parent_context(
         document_name   : Optional specific document filename filter.
         score_threshold : Minimum cosine similarity score to include a result.
         collection_name : Qdrant collection to search (default: bank_knowledge).
+        fallback_without_institution : If True and the institution-filtered
+                          search returns nothing, search once more without
+                          the institution condition (other conditions kept).
 
     Returns:
         A dict containing:
@@ -381,6 +385,7 @@ def retrieve_with_parent_context(
             "invalid_results"            : int
             "parent_child_valid_count"   : int
             "parent_child_invalid_count" : int
+            "institution_filter_fallback": bool (True if the retry ran)
             "message"                    : str  (only when no results)
 
     Raises:
@@ -411,23 +416,19 @@ def retrieve_with_parent_context(
     )
 
     # ------------------------------------------------------------------
-    # Build Qdrant Metadata Filter
+    # Build Qdrant Metadata Filter (all conditions AND-ed together)
     # ------------------------------------------------------------------
-    if institutions and len(institutions) > 1:
-        query_filter = build_multi_institution_filter(institutions)
-    elif institution:
-        query_filter = build_filter(
-            institution=institution,
-            source_type=source_type,
-            category=category,
-            document_name=document_name,
-        )
-    else:
-        query_filter = build_filter(
-            source_type=source_type,
-            category=category,
-            document_name=document_name,
-        )
+    other_conditions = {
+        "source_type": source_type,
+        "category": category,
+        "document_name": document_name,
+    }
+    has_institution_filter = bool(institution or institutions)
+    query_filter = build_filter(
+        institution=institution,
+        institutions=institutions,
+        **other_conditions,
+    )
 
     # ------------------------------------------------------------------
     # Embed the Query (BAAI/bge-m3 singleton, CUDA if available)
@@ -447,6 +448,24 @@ def retrieve_with_parent_context(
         query_filter=query_filter,
     )
     logger.info("[retrieve_with_parent_context] Qdrant returned %d raw results", len(raw_results))
+
+    # An institution filter can match nothing (e.g. that bank is not ingested
+    # yet). Rather than answer from no evidence, retry once without it.
+    used_fallback = False
+    if not raw_results and has_institution_filter and fallback_without_institution:
+        logger.warning(
+            "[retrieve_with_parent_context] institution filter %s matched nothing; "
+            "retrying without institution filter",
+            institutions or institution,
+        )
+        used_fallback = True
+        raw_results = search_vectors(
+            collection_name=collection,
+            query_vector=query_vector,
+            top_k=top_k,
+            query_filter=build_filter(**other_conditions),
+        )
+        logger.info("[retrieve_with_parent_context] Fallback returned %d raw results", len(raw_results))
 
     # ------------------------------------------------------------------
     # Apply Score Threshold
@@ -480,6 +499,7 @@ def retrieve_with_parent_context(
             "invalid_results":           0,
             "parent_child_valid_count":  0,
             "parent_child_invalid_count": 0,
+            "institution_filter_fallback": used_fallback,
             "message":                   "No relevant knowledge was found.",
         }
 
@@ -531,4 +551,5 @@ def retrieve_with_parent_context(
         "invalid_results":           restored["invalid_results"],
         "parent_child_valid_count":  restored["parent_child_valid_count"],
         "parent_child_invalid_count": restored["parent_child_invalid_count"],
+        "institution_filter_fallback": used_fallback,
     }

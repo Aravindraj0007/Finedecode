@@ -1,41 +1,31 @@
 # =============================================================================
 # FinDecode - Rule-Based Request Classifier
 # =============================================================================
-# This module implements a deterministic, rule-based request classifier
-# that replaces the LLM-powered Supervisor Agent. It routes incoming
-# requests based on simple, reliable rules.
+# Deterministic routing: decides which Qdrant collection a chat request
+# searches. No LLM involved.
 #
-# Classification Logic:
-#   The classifier examines whether the request contains:
-#     1. A user query ONLY          → Route to bank knowledge retrieval
-#     2. A user query + uploaded file → Route to document-specific retrieval
+# Rules:
+#   1. A document_name (an already-uploaded file) or an attached file
+#        -> "query_with_document", collection "uploaded_documents".
+#   2. Otherwise
+#        -> "query_only", collection "bank_knowledge".
 #
-# Routing Paths:
+# Note: uploads are parsed and indexed by the upload endpoint, not here.
+# Institution filtering (which bank a question is about) is done by the
+# Retrieval Agent, not by this classifier.
 #
-#   Path 1: Query Only (General Banking)
-#     - User submits a text query without any file attachment.
-#     - The system searches the permanent "bank_knowledge" Qdrant collection.
-#     - The Retrieval Agent applies metadata filters and performs
-#       parent-child retrieval against pre-indexed bank documents.
-#
-#   Path 2: Query + Uploaded Document
-#     - User submits a text query WITH a file attachment (PDF, DOCX, etc.).
-#     - File type is detected and the document is processed using the
-#       appropriate parser (PyPDFLoader for text PDFs, PP-StructureV3
-#       for scanned/complex documents, native parser for text files).
-#     - The processed content is made available for document-specific
-#       retrieval via the "uploaded_documents" Qdrant collection.
-#
-# Why Rule-Based Instead of LLM-Based?
-#   - Deterministic : Same input always produces the same routing decision.
-#   - Fast          : No LLM inference latency for classification.
-#   - Cost-effective: No LLM tokens consumed for routing.
-#   - Reliable      : Simple logic with clear, testable conditions.
+# Status: at the time of writing, backend/api/chat.py calls
+# classify_request(query=...) and then overrides the route itself when a
+# document_name is present. Passing document_name here gives the same
+# result. Phase 3 is expected to replace this module with agent routing.
 #
 # Dependencies:
-#   - None (pure Python logic — no external libraries needed)
+#   - None (pure Python logic)
 # =============================================================================
 
+
+from pathlib import Path
+from typing import Optional
 
 # ---------------------------------------------------------------------------
 # Request type constants
@@ -50,23 +40,26 @@ QUERY_WITH_DOCUMENT = "query_with_document"
 SUPPORTED_FILE_EXTENSIONS = {".pdf", ".docx", ".png", ".jpg", ".jpeg", ".txt"}
 
 
-def classify_request(query: str = None, file=None) -> dict:
+def classify_request(
+    query: Optional[str] = None,
+    file=None,
+    document_name: Optional[str] = None,
+) -> dict:
     """
     Classify an incoming request and determine the routing path.
 
-    This function examines the presence of a query and/or an uploaded
-    file to determine how the request should be processed.
-
     Args:
-        query : The user's text query (may be None or empty).
-        file  : The uploaded file object (None if no file was uploaded).
-                Expected to have a 'filename' attribute for type detection.
+        query         : The user's text query (may be None or empty).
+        file          : An attached file object with a 'filename' attribute
+                        (None if no file was attached).
+        document_name : Name of a previously uploaded document the question
+                        is about (None for general banking questions).
 
     Returns:
         A dictionary containing:
             - "request_type" (str)  : QUERY_ONLY or QUERY_WITH_DOCUMENT
             - "query" (str)         : The user's cleaned query text
-            - "has_file" (bool)     : Whether a file was attached
+            - "has_file" (bool)     : Whether a file or document_name was given
             - "file_type" (str)     : Detected file extension (or None)
             - "collection" (str)    : Target Qdrant collection name
             - "processing_path" (str): Description of the processing route
@@ -94,12 +87,15 @@ def classify_request(query: str = None, file=None) -> dict:
             "collection": "uploaded_documents",
             "processing_path": "document_specific_retrieval"
         }
+
+        >>> classify_request(query="Any hidden fees?", document_name="letter.pdf")["request_type"]
+        "query_with_document"
     """
     cleaned_query = (query or "").strip()
-    if not cleaned_query and file is None:
+    if not cleaned_query and file is None and not document_name:
         raise ValueError("Provide a query or an uploaded document.")
 
-    if file is None:
+    if file is None and not document_name:
         return {
             "request_type": QUERY_ONLY,
             "query": cleaned_query,
@@ -109,7 +105,11 @@ def classify_request(query: str = None, file=None) -> dict:
             "processing_path": "bank_knowledge_retrieval",
         }
 
-    file_type = detect_file_type(getattr(file, "filename", ""))
+    if file is not None:
+        file_type = detect_file_type(getattr(file, "filename", ""))
+    else:
+        # The stored document was validated when it was uploaded.
+        file_type = Path(document_name).suffix.lower() or None
     return {
         "request_type": QUERY_WITH_DOCUMENT,
         "query": cleaned_query,
@@ -133,8 +133,6 @@ def detect_file_type(filename: str) -> str:
     Raises:
         ValueError: If the file extension is not in SUPPORTED_FILE_EXTENSIONS.
     """
-    from pathlib import Path
-
     extension = Path(filename or "").suffix.lower()
     if extension not in SUPPORTED_FILE_EXTENSIONS:
         supported = ", ".join(sorted(SUPPORTED_FILE_EXTENSIONS))
