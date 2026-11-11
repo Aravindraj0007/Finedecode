@@ -107,6 +107,17 @@ class IngestPipelineTests(unittest.TestCase):
         for marker in ("[EMAIL]", "[MOBILE]", "[removed: possible instruction]", "Fee Rs 50"):
             self.assertIn(marker, stored)
 
+    def test_payload_carries_effective_date_and_source(self) -> None:
+        self._ingest("sbi", "charges.pdf", ["Service charges w.e.f 01.04.2023 " * 5])
+        self._ingest("union", "wef-01-04-2025-updated-on-31-3-26.pdf", ["no date here"])
+        self._ingest("axis", "plain.pdf", ["no date here either"])
+        by_doc = {p["document_name"]: p for p in _all_payloads(self.client)}
+        self.assertEqual(by_doc["charges.pdf"]["effective_date"], "2023-04-01")
+        self.assertEqual(by_doc["charges.pdf"]["date_source"], "text")
+        self.assertEqual(by_doc["wef-01-04-2025-updated-on-31-3-26.pdf"]["date_source"], "filename")
+        self.assertIsNone(by_doc["plain.pdf"]["effective_date"])
+        self.assertIsNone(by_doc["plain.pdf"]["date_source"])
+
     def test_bank_documents_are_not_redacted(self) -> None:
         self._ingest("sbi", "contact.pdf", ["Customer care: contact@sbi.co.in"])
         self.assertIn("contact@sbi.co.in", _all_payloads(self.client)[0]["child_text"])

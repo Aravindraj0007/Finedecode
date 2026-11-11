@@ -33,6 +33,7 @@ from backend.ingestion.chunker import (
     create_child_chunks,
     validate_parent_child,
 )
+from backend.ingestion.dates import extract_effective_date
 from backend.ingestion.embedder import embed_texts, get_vector_dimension
 from backend.guardrails.injection import neutralise_injections
 from backend.guardrails.pii import redact_pii
@@ -160,6 +161,16 @@ def ingest_document(
             for doc in documents
         ]
 
+        # Freshness: one effective date per document, read before any
+        # redaction so the original text is used.
+        effective_date, date_source = extract_effective_date(
+            [p["text"] for p in pages], file_path.name,
+        )
+        logger.info(
+            "Effective date for %s: %s (source: %s)",
+            file_path.name, effective_date, date_source,
+        )
+
         if is_upload:
             _sanitise_uploaded_pages(pages, file_path.name)
 
@@ -247,7 +258,7 @@ def ingest_document(
         ids = [c.child_id for c in child_chunks]
         payloads = []
         for child in child_chunks:
-            # ONLY include the exact required 12 fields
+            # The 12 core fields plus the document-level freshness fields.
             payload = {
                 "institution": child.metadata.get("institution"),
                 "source_type": child.metadata.get("source_type"),
@@ -261,6 +272,8 @@ def ingest_document(
                 "child_id": child.child_id,
                 "parent_text": child.parent_text,
                 "child_text": child.child_text,
+                "effective_date": effective_date,  # ISO yyyy-mm-dd or None
+                "date_source": date_source,        # "text" | "filename" | None
             }
             payloads.append(payload)
             
