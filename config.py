@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     """
 
     # -------------------------------------------------------------------------
-    # LLM Configuration (Llama-3.3-70b-versatile via API)
+    # LLM Configuration (openai/gpt-oss-120b via Groq's OpenAI-compatible API)
     # -------------------------------------------------------------------------
     # These settings control the connection to the Large Language Model
     # used for generating grounded answers to banking queries.
@@ -62,9 +62,16 @@ class Settings(BaseSettings):
     # -------------------------------------------------------------------------
     LLM_API_BASE_URL: str = "https://api.groq.com/openai/v1"
     LLM_API_KEY: str = "your_groq_api_key_here"
-    LLM_MODEL_NAME: str = "llama-3.3-70b-versatile"
+    LLM_MODEL_NAME: str = "openai/gpt-oss-120b"
     LLM_TEMPERATURE: float = 0.1
-    LLM_MAX_TOKENS: int = 500
+    # gpt-oss is a reasoning model: its hidden reasoning tokens count against
+    # this limit, so 500 risked cutting the JSON answer off mid-object.
+    LLM_MAX_TOKENS: int = 1500
+    # Ask the provider for a guaranteed JSON object (response_format).
+    LLM_JSON_MODE: bool = True
+    # Optional relevance gate: if every retrieved source's rerank_score is
+    # below this value, skip the LLM and answer "not found". None = off.
+    MIN_RERANK_SCORE: float | None = None
     # Disable client retries below; this is a per-call deadline, not a whole
     # pipeline deadline, so a slow provider cannot silently consume the request.
     LLM_TIMEOUT_SECONDS: float = 35.0

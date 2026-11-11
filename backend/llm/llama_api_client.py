@@ -1,44 +1,25 @@
 # =============================================================================
-# FinDecode - Llama-3.3-70b-versatile API Client
+# FinDecode - LLM API Client
 # =============================================================================
-# This module provides a client wrapper for communicating with the
-# Llama-3.3-70b-versatile Large Language Model via an API endpoint.
-#
-# API Access:
-#   Llama-3.3-70b-versatile is accessed through an API service (such as
-#   Groq, Together AI, or any OpenAI-compatible endpoint) rather than
-#   running the model locally. This provides:
-#     - No local GPU requirements (70B model is too large for most setups).
-#     - Fast inference via optimized cloud infrastructure.
-#     - Simple API key authentication.
-#
-# Supported API Providers:
-#   - Groq      : https://api.groq.com/openai/v1 (recommended — fast inference)
-#   - Together   : https://api.together.xyz/v1
-#   - Any OpenAI-compatible endpoint
-#
-# Features:
-#   - Synchronous and asynchronous completion methods.
-#   - Configurable temperature, max_tokens, and other parameters.
-#   - Automatic retry with backoff for transient API errors.
-#   - Request/response logging for debugging and monitoring.
+# Thin wrapper around an OpenAI-compatible chat completions endpoint (Groq by
+# default). The model is configured by LLM_MODEL_NAME; the default is
+# openai/gpt-oss-120b, a reasoning model whose hidden reasoning tokens count
+# against max_tokens.
 #
 # Dependencies:
 #   - openai  : OpenAI Python SDK (works with any OpenAI-compatible API)
 #   - config  : LLM_API_BASE_URL, LLM_API_KEY, LLM_MODEL_NAME,
-#               LLM_TEMPERATURE, LLM_MAX_TOKENS
+#               LLM_TEMPERATURE, LLM_MAX_TOKENS, LLM_JSON_MODE
 # =============================================================================
 
+import logging
 
-# ---------------------------------------------------------------------------
-# API Client Initialization
-# ---------------------------------------------------------------------------
+logger = logging.getLogger(__name__)
+
+
 def get_llm_client():
     """
-    Initialize and return an OpenAI-compatible client for Llama-3.3-70b.
-
-    Uses the base URL and API key from settings to connect to the
-    API provider (Groq, Together AI, etc.).
+    Initialize and return an OpenAI-compatible client for the configured LLM.
 
     Returns:
         An openai.OpenAI client instance configured for the LLM API.
@@ -56,40 +37,17 @@ def get_llm_client():
         max_retries=0,
     )
 
-def get_async_llm_client():
-    """
-    Initialize and return an async OpenAI-compatible client.
-    """
-    from openai import AsyncOpenAI
-    from config import settings
 
-    if not settings.LLM_API_KEY or settings.LLM_API_KEY == "your_groq_api_key_here":
-        raise ValueError("LLM_API_KEY is not properly configured in environment.")
-
-    return AsyncOpenAI(
-        base_url=settings.LLM_API_BASE_URL,
-        api_key=settings.LLM_API_KEY,
-        timeout=settings.LLM_TIMEOUT_SECONDS,
-        max_retries=0,
-    )
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Synchronous Chat Completion
-# ---------------------------------------------------------------------------
 def generate_response(
     messages: list[dict],
-    temperature: float = None,
-    max_tokens: int = None
+    temperature: float | None = None,
+    max_tokens: int | None = None,
 ) -> str:
     """
-    Generate a chat completion response from Llama-3.3-70b-versatile.
+    Generate a chat completion and return the message text.
 
     Args:
-        messages    : List of message dicts in OpenAI chat format:
-                      [{"role": "system", "content": "..."},
-                       {"role": "user", "content": "..."}]
+        messages    : OpenAI-format messages ([{"role": ..., "content": ...}]).
         temperature : Override the default temperature (optional).
         max_tokens  : Override the default max_tokens (optional).
 
@@ -97,75 +55,35 @@ def generate_response(
         The generated response text from the LLM.
 
     Raises:
-        Exception: If the API call fails after retries.
+        Exception: If the API call fails (no retries; the caller degrades).
     """
-    import logging
     from config import settings
 
-    logger = logging.getLogger(__name__)
     client = get_llm_client()
-
-    temp = temperature if temperature is not None else settings.LLM_TEMPERATURE
-    tokens = max_tokens if max_tokens is not None else settings.LLM_MAX_TOKENS
-    model = settings.LLM_MODEL_NAME
+    request: dict = {
+        "model": settings.LLM_MODEL_NAME,
+        "messages": messages,
+        "temperature": temperature if temperature is not None else settings.LLM_TEMPERATURE,
+        "max_tokens": max_tokens if max_tokens is not None else settings.LLM_MAX_TOKENS,
+    }
+    if settings.LLM_JSON_MODE:
+        # Provider-enforced JSON; the response agent still accepts fenced JSON
+        # in case JSON mode is switched off for a provider that lacks it.
+        request["response_format"] = {"type": "json_object"}
 
     try:
-        response = client.chat.completions.create(
-            model=model,
-            messages=messages,
-            temperature=temp,
-            max_tokens=tokens,
-        )
-        if not response.choices:
-            raise ValueError("API returned an empty response.")
-            
-        return response.choices[0].message.content or ""
-        
+        response = client.chat.completions.create(**request)
     except Exception as e:
         logger.error(f"[llama_api_client] API call failed: {e}")
         raise
-# ---------------------------------------------------------------------------
 
-
-# ---------------------------------------------------------------------------
-# Asynchronous Chat Completion
-# ---------------------------------------------------------------------------
-async def agenerate_response(
-    messages: list[dict],
-    temperature: float = None,
-    max_tokens: int = None
-) -> str:
-    """
-    Async version of generate_response for use in FastAPI endpoints.
-
-    Uses the async OpenAI client for non-blocking LLM calls
-    within FastAPI's async request handlers.
-
-    Args & Returns: Same as generate_response.
-    """
-    import logging
-    from config import settings
-
-    logger = logging.getLogger(__name__)
-    client = get_async_llm_client()
-
-    temp = temperature if temperature is not None else settings.LLM_TEMPERATURE
-    tokens = max_tokens if max_tokens is not None else settings.LLM_MAX_TOKENS
-    model = settings.LLM_MODEL_NAME
-
-    try:
-        response = await client.chat.completions.create(
-            model=model,
-            messages=messages,
-            temperature=temp,
-            max_tokens=tokens,
+    if not response.choices:
+        raise ValueError("API returned an empty response.")
+    choice = response.choices[0]
+    if choice.finish_reason == "length":
+        logger.warning(
+            "[llama_api_client] response hit max_tokens=%s and may be truncated; "
+            "consider raising LLM_MAX_TOKENS",
+            request["max_tokens"],
         )
-        if not response.choices:
-            raise ValueError("API returned an empty response.")
-            
-        return response.choices[0].message.content or ""
-        
-    except Exception as e:
-        logger.error(f"[llama_api_client] Async API call failed: {e}")
-        raise
-# ---------------------------------------------------------------------------
+    return choice.message.content or ""
