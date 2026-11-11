@@ -149,6 +149,14 @@ class AgentGraphTests(unittest.TestCase):
         self.assertTrue(result["no_results"])
         self.assertEqual(result["agent_trace"][-1]["decision"], "skipped")  # refusals are not verified
 
+    def test_failed_rewrite_skips_the_retry(self):
+        with patch(LLM, side_effect=llm(proceed(), RuntimeError("LLM down"), SUPPORTED)), \
+                patch(RETRIEVAL, return_value=context(0.05)) as retrieval, patch(RESPONSE, return_value=ANSWER):
+            result = run()
+
+        retrieval.assert_called_once()  # same query again would find the same evidence
+        self.assertEqual(nodes(result)[-3:], ["rewrite_query", "generate", "verify_answer"])
+
     def test_unsupported_main_claim_becomes_a_refusal(self):
         verdict = {"supported": False, "unsupported_claims": ["Rs 3000 minimum balance"]}
         with patch(LLM, side_effect=llm(proceed(), verdict)), \

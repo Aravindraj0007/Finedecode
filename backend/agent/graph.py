@@ -68,6 +68,7 @@ class AgentState(TypedDict, total=False):
     context: dict            # latest run_retrieval output
     evidence_ok: bool
     retries: int
+    query_changed: bool      # did rewrite_query produce a new search query?
     response: dict           # run_response-shaped result
     # Appended to by every node (operator.add merges each node's update).
     trace: Annotated[list[dict], operator.add]
@@ -217,8 +218,8 @@ def rewrite_query(state: AgentState) -> dict:
         logger.warning("[agent] rewrite_query failed (%s); keeping the current evidence", exc)
         new = old
     decision = f"retry with {new!r}" if new != old else "no new query; keep evidence"
-    return {"search_query": new, "retries": state.get("retries", 0) + 1, "llm_calls": 1,
-            "trace": _trace("rewrite_query", started, decision)}
+    return {"search_query": new, "query_changed": new != old, "retries": state.get("retries", 0) + 1,
+            "llm_calls": 1, "trace": _trace("rewrite_query", started, decision)}
 
 
 def generate(state: AgentState) -> dict:
@@ -301,8 +302,7 @@ def after_grading(state: AgentState) -> str:
 
 def after_rewrite(state: AgentState) -> str:
     # Re-searching with an unchanged query would return the same evidence.
-    last_decision = state["trace"][-1]["decision"]
-    return "retrieve" if last_decision.startswith("retry") else "generate"
+    return "retrieve" if state["query_changed"] else "generate"
 
 
 @lru_cache(maxsize=1)
