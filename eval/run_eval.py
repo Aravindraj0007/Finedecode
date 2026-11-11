@@ -285,7 +285,8 @@ def summarise(scored: list[dict], price_in: float, price_out: float) -> dict:
 
 def is_fallback(record: dict) -> bool:
     """The pipeline's evidence-dump path: generic answer text + raw clauses, no LLM answer."""
-    return record["answer"].startswith(("I found the following relevant clauses", "I couldn't generate a summary"))
+    return record["answer"].startswith(("I found the following relevant clauses", "I couldn't generate a summary",
+                                     "I couldn't generate an answer right now"))
 
 
 # --------------------------------------------------------------------------

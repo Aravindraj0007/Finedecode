@@ -39,8 +39,9 @@
 # =============================================================================
 
 import logging
-import re
 from typing import Optional
+
+from backend.ingestion.pdf_loader import clean_rupee_symbol
 
 logger = logging.getLogger(__name__)
 
@@ -49,14 +50,6 @@ DEFAULT_MAX_CHARS = 12_000
 
 
 
-def clean_rupee_symbol(text: str) -> str:
-    if not text:
-        return text
-    text = re.sub(r'\bA(?=\d)', '₹', text)
-    text = re.sub(r'`(?=\d)', '₹', text)
-    text = re.sub(r'\?(?=\d)', '₹', text)
-    text = re.sub(r'\ufffd(?=\d)', '₹', text)
-    return text
 
 # =============================================================================
 # PRIMARY CONTEXT BUILDER  (Phase 3 entry point)

@@ -112,14 +112,10 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
 
     from backend.agents.retrieval_agent import run_retrieval
     from backend.agents.response_agent import run_response
-    from backend.routing.request_classifier import QUERY_WITH_DOCUMENT, classify_request
+    from backend.routing.request_classifier import classify_request
 
-    routing = classify_request(query=prepared.english_text)
-    filters = None
-    if request.document_name:
-        routing["request_type"] = QUERY_WITH_DOCUMENT
-        routing["collection"] = settings.QDRANT_UPLOADED_COLLECTION
-        filters = {"document_name": request.document_name}
+    routing = classify_request(query=prepared.english_text, document_name=request.document_name)
+    filters = {"document_name": request.document_name} if request.document_name else None
 
     retrieval_started = time.perf_counter()
     logger.info("[retrieval] collection=%s", routing["collection"])

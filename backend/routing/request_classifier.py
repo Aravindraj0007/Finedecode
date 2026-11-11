@@ -27,6 +27,8 @@
 from pathlib import Path
 from typing import Optional
 
+from config import settings
+
 # ---------------------------------------------------------------------------
 # Request type constants
 # ---------------------------------------------------------------------------
@@ -74,7 +76,7 @@ def classify_request(
             "query": "What are SBI savings rates?",
             "has_file": False,
             "file_type": None,
-            "collection": "bank_knowledge",
+            "collection": settings.QDRANT_BANK_COLLECTION,
             "processing_path": "bank_knowledge_retrieval"
         }
 
@@ -84,7 +86,7 @@ def classify_request(
             "query": "Summarize this document",
             "has_file": True,
             "file_type": ".pdf",
-            "collection": "uploaded_documents",
+            "collection": settings.QDRANT_UPLOADED_COLLECTION,
             "processing_path": "document_specific_retrieval"
         }
 
@@ -101,7 +103,7 @@ def classify_request(
             "query": cleaned_query,
             "has_file": False,
             "file_type": None,
-            "collection": "bank_knowledge",
+            "collection": settings.QDRANT_BANK_COLLECTION,
             "processing_path": "bank_knowledge_retrieval",
         }
 
@@ -115,7 +117,7 @@ def classify_request(
         "query": cleaned_query,
         "has_file": True,
         "file_type": file_type,
-        "collection": "uploaded_documents",
+        "collection": settings.QDRANT_UPLOADED_COLLECTION,
         "processing_path": "document_specific_retrieval",
     }
 
