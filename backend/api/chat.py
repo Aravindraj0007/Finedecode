@@ -79,11 +79,18 @@ class ChatQueryResponse(BaseModel):
     pending_english_text: str | None = None
     audio_base64: str | None = None
     audio_content_type: str | None = None
+    # Per-stage durations in milliseconds; optional so older clients are unaffected.
+    timings_ms: dict[str, float] | None = None
+
+
+def _elapsed_ms(started: float) -> float:
+    return round((time.perf_counter() - started) * 1000, 1)
 
 
 def _run_pipeline(request: ChatQueryRequest) -> dict:
     """Synchronous pipeline intentionally run in a worker thread by the route."""
     started = time.perf_counter()
+    timings: dict[str, float] = {}
     if request.confirmed_english_text:
         logger.info("[translation] using transcript retained from language confirmation")
         prepared = PreparedInput(
@@ -100,7 +107,8 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
     else:
         logger.info("[translation] preparing text input")
         prepared = prepare_text_input(request.query or "", request.language)
-    logger.info("[translation] complete in %.2fs", time.perf_counter() - started)
+    timings["translation"] = _elapsed_ms(started)
+    logger.info("[translation] complete", extra={"translation_ms": timings["translation"]})
 
     from backend.agents.retrieval_agent import run_retrieval
     from backend.agents.response_agent import run_response
@@ -116,15 +124,18 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
     retrieval_started = time.perf_counter()
     logger.info("[retrieval] collection=%s", routing["collection"])
     context = run_retrieval(prepared.english_text, collection_name=routing["collection"], filters=filters)
-    logger.info("[retrieval] complete in %.2fs", time.perf_counter() - retrieval_started)
+    timings["retrieval"] = _elapsed_ms(retrieval_started)
+    logger.info("[retrieval] complete", extra={"retrieval_ms": timings["retrieval"]})
     generation_started = time.perf_counter()
     logger.info("[generation] generating cited response")
     response = run_response(query=prepared.english_text, context=context, query_type=routing["request_type"])
-    logger.info("[generation] complete in %.2fs", time.perf_counter() - generation_started)
+    timings["generation"] = _elapsed_ms(generation_started)
+    logger.info("[generation] complete", extra={"generation_ms": timings["generation"]})
 
+    localisation_started = time.perf_counter()
     logger.info("[translation] localizing answer language=%s", prepared.original_language)
     answer = localize_answer(response["answer"], prepared.original_language)
-    logger.info("[chat] complete in %.2fs", time.perf_counter() - started)
+    timings["localisation"] = _elapsed_ms(localisation_started)
     result = {
         "answer": answer,
         "citations": response["citations"],
@@ -134,11 +145,17 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
         "query_type": routing["request_type"],
         "no_results": response.get("no_results", False),
         "warning": response.get("warning"),
+        "timings_ms": timings,
     }
     if request.include_audio_response:
+        speech_started = time.perf_counter()
         logger.info("[translation] generating spoken response")
         result["audio_base64"] = base64.b64encode(text_to_speech(answer, prepared.original_language)).decode("ascii")
         result["audio_content_type"] = "audio/wav"
+        timings["speech"] = _elapsed_ms(speech_started)
+    timings["total"] = _elapsed_ms(started)
+    # One summary line with every stage as a separate JSON field.
+    logger.info("[chat] complete", extra={f"{stage}_ms": value for stage, value in timings.items()})
     return result
 
 
@@ -161,7 +178,7 @@ async def chat_query(request: ChatQueryRequest) -> ChatQueryResponse:
         )
     except SarvamLanguageError as exc:
         logger.warning("[translation] Sarvam failure: %s", exc)
-        raise HTTPException(status_code=502, detail=f"Language service unavailable: {exc}") from exc
+        raise HTTPException(status_code=502, detail="The language service is unavailable. Please retry.") from exc
     except HTTPException:
         raise
     except Exception as exc:
