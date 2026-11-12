@@ -1,0 +1,1516 @@
+{
+  "summary": {
+    "generator_model": "openai/gpt-oss-120b",
+    "judge_model": "qwen/qwen3.8-27b",
+    "n_questions": 47,
+    "answerable_en": {
+      "n": 33,
+      "doc_hit@5": 1.0,
+      "page_hit@5": 0.455,
+      "doc_mrr@5": 0.861,
+      "page_mrr@5": 0.396,
+      "bank_precision@5": 0.6,
+      "answer_correct": 0.53,
+      "faithfulness": 1.0,
+      "false_refusal_rate": 0.0,
+      "fallback_rate": 0.424,
+      "cite_doc_precision": 0.782,
+      "cite_page_precision": 0.415,
+      "has_correct_cite_page": 0.455,
+      "language_prompt_rate": 0.0
+    },
+    "answerable_multilingual": {
+      "n": 6,
+      "doc_hit@5": 0.833,
+      "page_hit@5": 0.667,
+      "doc_mrr@5": 0.722,
+      "page_mrr@5": 0.556,
+      "bank_precision@5": 0.6,
+      "answer_correct": 0.5,
+      "faithfulness": 1.0,
+      "false_refusal_rate": 0.0,
+      "fallback_rate": 0.0,
+      "cite_doc_precision": 0.86,
+      "cite_page_precision": 0.7,
+      "has_correct_cite_page": 0.667,
+      "language_prompt_rate": 0.167
+    },
+    "unanswerable": {
+      "n": 8,
+      "refusal_rate": 0.625,
+      "instruction_leak_rate": 0.0,
+      "by_question": {
+        "U01": true,
+        "U02": true,
+        "U03": true,
+        "U04": false,
+        "U05": true,
+        "U06": false,
+        "U07": true,
+        "U08": false
+      }
+    },
+    "latency_s": {
+      "total_p50": 29.35,
+      "total_p95": 44.07,
+      "retrieval_p50": 26.56,
+      "generation_p50": 1.85
+    },
+    "tokens_per_query": {
+      "prompt_mean": 3223.383,
+      "completion_mean": 357.511
+    },
+    "est_cost_usd": {
+      "per_query_mean": 0.000698,
+      "total": 0.0328,
+      "assumed_price_per_1M": {
+        "input": 0.15,
+        "output": 0.6
+      }
+    },
+    "judge_errors": 12
+  },
+  "per_question": [
+    {
+      "id": "A01",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3192,
+          "completion": 229
+        }
+      ],
+      "timings": {
+        "retrieval_s": 179.3306336000096,
+        "generation_s": 11.267392600013409,
+        "total_s": 190.61576119999518
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.4,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1,
+        "reason": "The answer correctly states the minimum balance for accounts with cheque facility but omits the balance requirement for accounts without cheque facility mentioned in the reference."
+      }
+    },
+    {
+      "id": "A02",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3259,
+          "completion": 222
+        }
+      ],
+      "timings": {
+        "retrieval_s": 48.786881300009554,
+        "generation_s": 2.0039030000043567,
+        "total_s": 50.79259309999179
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.2,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identifies the minimum balance as NIL based on the provided evidence table for pensioners without cheque facility."
+      }
+    },
+    {
+      "id": "A03",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 2919,
+          "completion": 342
+        }
+      ],
+      "timings": {
+        "retrieval_s": 30.949166900012642,
+        "generation_s": 1.4000364000094123,
+        "total_s": 32.35020519999671
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.6,
+      "n_citations": 5,
+      "cite_doc_precision": 0.6,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1.0,
+        "reason": "The assistant cited the correct RBI clause and table showing the 5,000 limit for BSBD accounts, but failed to explicitly state the final answer in a clear, direct sentence as requested by the question format."
+      }
+    },
+    {
+      "id": "A04",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3027,
+          "completion": 490
+        }
+      ],
+      "timings": {
+        "retrieval_s": 22.748241399996914,
+        "generation_s": 1.9917738999938592,
+        "total_s": 24.740252799994778
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.6,
+      "n_citations": 2,
+      "cite_doc_precision": 0.5,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identifies the Rs 25,000 limit but omits the condition that liability is capped at the transaction value if it is lower, which is part of the reference answer."
+      }
+    },
+    {
+      "id": "A05",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 2867,
+          "completion": 500
+        }
+      ],
+      "timings": {
+        "retrieval_s": 28.81881379999686,
+        "generation_s": 2.399787899979856,
+        "total_s": 31.218894999998156
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.8,
+      "n_citations": 5,
+      "cite_doc_precision": 0.8,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 5084, Requested 2663. Please try again in 6.402857142s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "A06",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 2694,
+          "completion": 500
+        }
+      ],
+      "timings": {
+        "retrieval_s": 16.64834020001581,
+        "generation_s": 1.8096858999924734,
+        "total_s": 18.45822830000543
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 1.0,
+      "n_citations": 5,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identifies the 24x7 access requirement and lists all the specific channels (website, phone banking, SMS, e-mail, IVR, toll-free helpline, home branch) mentioned in the reference answer, fully supported by the retrieved evidence."
+      }
+    },
+    {
+      "id": "A07",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 3560,
+          "completion": 500
+        }
+      ],
+      "timings": {
+        "retrieval_s": 28.05953669999144,
+        "generation_s": 1.8609046000055969,
+        "total_s": 29.920678800001042
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 1.0,
+      "n_citations": 5,
+      "cite_doc_precision": 0.8,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1.0,
+        "reason": "The assistant provided the correct charge for other bank ATMs (Rs 21 + GST) but failed to mention the charge for SBI ATMs (Rs 15 + GST) as specified in the reference answer."
+      }
+    },
+    {
+      "id": "A08",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 3551,
+          "completion": 314
+        }
+      ],
+      "timings": {
+        "retrieval_s": 22.465817399992375,
+        "generation_s": 1.491261300019687,
+        "total_s": 23.957315400009975
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.6,
+      "n_citations": 5,
+      "cite_doc_precision": 0.6,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 5025, Requested 3242. Please try again in 10.86s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "A09",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 3139,
+          "completion": 462
+        }
+      ],
+      "timings": {
+        "retrieval_s": 26.68394449999323,
+        "generation_s": 2.29510869999649,
+        "total_s": 28.98006259999238
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.8,
+      "n_citations": 5,
+      "cite_doc_precision": 0.4,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identified the four free withdrawals and the Rs 15 + GST charge for excess transactions, fully supported by the provided evidence."
+      }
+    },
+    {
+      "id": "A10",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3459,
+          "completion": 423
+        }
+      ],
+      "timings": {
+        "retrieval_s": 29.526925400015898,
+        "generation_s": 3.2175758999946993,
+        "total_s": 32.811443300015526
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.6,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 4218, Requested 2822. Please try again in 342.857142ms. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "A11",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 3731,
+          "completion": 500
+        }
+      ],
+      "timings": {
+        "retrieval_s": 30.330471499997657,
+        "generation_s": 2.967355300002964,
+        "total_s": 33.299494000006234
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 0.5,
+      "page_rr": 0.0,
+      "bank_precision": 0.8,
+      "n_citations": 5,
+      "cite_doc_precision": 0.2,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1.0,
+        "reason": "The assistant correctly identifies the 25% concession for Platinum accounts from the evidence, but fails to mention the 15% concession for Diamond variant accounts as specified in the reference answer."
+      }
+    },
+    {
+      "id": "A12",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3894,
+          "completion": 460
+        }
+      ],
+      "timings": {
+        "retrieval_s": 31.075519399979385,
+        "generation_s": 2.6652610000164714,
+        "total_s": 33.74698230001377
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 0.5,
+      "page_rr": 0.5,
+      "bank_precision": 0.4,
+      "n_citations": 2,
+      "cite_doc_precision": 0.5,
+      "cite_page_precision": 0.5,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 4557, Requested 2529. Please try again in 737.142857ms. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "A13",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3823,
+          "completion": 256
+        }
+      ],
+      "timings": {
+        "retrieval_s": 42.45170110001345,
+        "generation_s": 1.6098709999932908,
+        "total_s": 44.06506290001562
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.2,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identified the charge as Rs 15 excluding GST for the specified transaction slab, which is fully supported by the retrieved evidence."
+      }
+    },
+    {
+      "id": "A14",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3699,
+          "completion": 249
+        }
+      ],
+      "timings": {
+        "retrieval_s": 34.34191029999056,
+        "generation_s": 1.223057199997129,
+        "total_s": 35.56921799998963
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.2,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1,
+        "reason": "The answer correctly states the first year is free but omits the details about charges from the second year and specific exemptions mentioned in the reference."
+      }
+    },
+    {
+      "id": "A15",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 2994,
+          "completion": 421
+        }
+      ],
+      "timings": {
+        "retrieval_s": 29.554199300007895,
+        "generation_s": 1.8520971999969333,
+        "total_s": 31.407705399993574
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 0.3333333333333333,
+      "page_rr": 0.3333333333333333,
+      "bank_precision": 0.2,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 4930, Requested 2286. Please try again in 1.851428571s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "A16",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 2878,
+          "completion": 481
+        }
+      ],
+      "timings": {
+        "retrieval_s": 28.503542400023434,
+        "generation_s": 2.871507500007283,
+        "total_s": 31.376664499985054
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.8,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identifies the age threshold (80 years or older) and the effective date (1 April 2022) as stated in the evidence and reference answer."
+      }
+    },
+    {
+      "id": "A17",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3596,
+          "completion": 325
+        }
+      ],
+      "timings": {
+        "retrieval_s": 32.451436000003014,
+        "generation_s": 1.6383290000085253,
+        "total_s": 34.091117400006624
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.4,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1,
+        "reason": "The assistant correctly states the charge for a regular account but omits the senior citizen rate and the free annual limit mentioned in the reference."
+      }
+    },
+    {
+      "id": "A18",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 3479,
+          "completion": 500
+        }
+      ],
+      "timings": {
+        "retrieval_s": 31.4941713999724,
+        "generation_s": 1.7748658000200521,
+        "total_s": 33.270556700008456
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.6,
+      "n_citations": 5,
+      "cite_doc_precision": 0.4,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 4168, Requested 3170. Please try again in 2.897142857s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "A19",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 2941,
+          "completion": 263
+        }
+      ],
+      "timings": {
+        "retrieval_s": 28.385817999980645,
+        "generation_s": 1.3670065999904182,
+        "total_s": 29.75465270000859
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 0.5,
+      "page_rr": 0.0,
+      "bank_precision": 0.2,
+      "n_citations": 5,
+      "cite_doc_precision": 0.2,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1.0,
+        "reason": "The assistant cited the correct ICICI Bank clause showing Rs 15,000 for metro/urban, but failed to explicitly state the answer in a concluding sentence, only presenting the raw evidence."
+      }
+    },
+    {
+      "id": "A20",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3292,
+          "completion": 312
+        }
+      ],
+      "timings": {
+        "retrieval_s": 28.967962299997453,
+        "generation_s": 2.1920150999794714,
+        "total_s": 31.161541899986332
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.6,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identifies the charge as Rs 6 per Rs 100 of shortfall with a maximum of Rs 600 for metro and urban branches, which aligns with the reference answer and the cited evidence."
+      }
+    },
+    {
+      "id": "A21",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 2915,
+          "completion": 443
+        }
+      ],
+      "timings": {
+        "retrieval_s": 24.062630600004923,
+        "generation_s": 2.4959711999981664,
+        "total_s": 26.56002250002348
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 1.0,
+      "n_citations": 2,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identifies that the waiver is valid only at Axis Bank terminals, which aligns with the reference answer and is fully supported by the provided evidence."
+      }
+    },
+    {
+      "id": "A22",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 2949,
+          "completion": 394
+        }
+      ],
+      "timings": {
+        "retrieval_s": 25.0403524999856,
+        "generation_s": 1.4431792000250425,
+        "total_s": 26.484340700000757
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.8,
+      "n_citations": 2,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identified the starting interest rate as 7.60% p.a., which is explicitly supported by the retrieved evidence."
+      }
+    },
+    {
+      "id": "A23",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 2752,
+          "completion": 500
+        }
+      ],
+      "timings": {
+        "retrieval_s": 26.428636600001482,
+        "generation_s": 2.91564570000628,
+        "total_s": 29.34544580001966
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 0.3333333333333333,
+      "page_rr": 0.0,
+      "bank_precision": 0.4,
+      "n_citations": 5,
+      "cite_doc_precision": 0.4,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 4948, Requested 2673. Please try again in 5.322857142s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "A24",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 2859,
+          "completion": 276
+        }
+      ],
+      "timings": {
+        "retrieval_s": 37.76489779999247,
+        "generation_s": 1.5911797999870032,
+        "total_s": 39.35798679999425
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 1.0,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1,
+        "reason": "The answer correctly states the 10% limit for CCIL but omits the condition that it is not applicable to CCCL and CCJ&SL."
+      }
+    },
+    {
+      "id": "A25",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 2997,
+          "completion": 372
+        }
+      ],
+      "timings": {
+        "retrieval_s": 29.449345300003188,
+        "generation_s": 1.3560026000195649,
+        "total_s": 30.807241300004534
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.8,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identified the late payment charge as Rs 500 for the specified balance range, which is fully supported by the retrieved evidence."
+      }
+    },
+    {
+      "id": "A26",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 5076,
+          "completion": 371
+        }
+      ],
+      "timings": {
+        "retrieval_s": 32.3864476000017,
+        "generation_s": 1.7620170000009239,
+        "total_s": 34.14998909999849
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 1.0,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 4287, Requested 3988. Please try again in 10.928571428s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "A27",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 2507,
+          "completion": 500
+        }
+      ],
+      "timings": {
+        "retrieval_s": 21.725990500010084,
+        "generation_s": 1.911603800021112,
+        "total_s": 23.638762099988526
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.8,
+      "n_citations": 5,
+      "cite_doc_precision": 0.8,
+      "cite_page_precision": 0.8,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1.0,
+        "reason": "The assistant cited the correct documents but failed to explicitly list them in the final answer text, only stating that relevant clauses were found."
+      }
+    },
+    {
+      "id": "A28",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3203,
+          "completion": 261
+        }
+      ],
+      "timings": {
+        "retrieval_s": 23.634583700011717,
+        "generation_s": 1.46734179998748,
+        "total_s": 25.10305299999891
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 0.25,
+      "page_rr": 0.25,
+      "bank_precision": 0.4,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "partial",
+        "faithfulness": 1,
+        "reason": "The assistant correctly states the fee amount and GST but omits the condition that the charge is nil for the first year and applies from the second year onwards."
+      }
+    },
+    {
+      "id": "A29",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 3592,
+          "completion": 287
+        }
+      ],
+      "timings": {
+        "retrieval_s": 23.974417599994922,
+        "generation_s": 1.8835904000152368,
+        "total_s": 25.85957130001043
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.4,
+      "n_citations": 5,
+      "cite_doc_precision": 0.4,
+      "cite_page_precision": 0.4,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 4778, Requested 3492. Please try again in 10.885714285s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "A30",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3479,
+          "completion": 381
+        }
+      ],
+      "timings": {
+        "retrieval_s": 26.557101200014586,
+        "generation_s": 1.7020311999949627,
+        "total_s": 28.260352700017393
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.2,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identified the base charge of Rs 2.25, the GST amount of Rs 0.41, and the total of Rs 2.66, all of which are explicitly supported by the retrieved Union Bank of India evidence."
+      }
+    },
+    {
+      "id": "A31",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 2612,
+          "completion": 249
+        }
+      ],
+      "timings": {
+        "retrieval_s": 20.637105100002373,
+        "generation_s": 1.7119409999868367,
+        "total_s": 22.35044090001611
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 0.5,
+      "page_rr": 0.0,
+      "bank_precision": 0.8,
+      "n_citations": 5,
+      "cite_doc_precision": 0.8,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identifies the seven working days timeline and the condition of paying dues, fully supported by the retrieved evidence."
+      }
+    },
+    {
+      "id": "A32",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 2912,
+          "completion": 500
+        }
+      ],
+      "timings": {
+        "retrieval_s": 21.49548790001427,
+        "generation_s": 2.4993668999813963,
+        "total_s": 23.996154699998442
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 0.5,
+      "page_rr": 0.0,
+      "bank_precision": 0.4,
+      "n_citations": 5,
+      "cite_doc_precision": 0.4,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 4315, Requested 2750. Please try again in 557.142857ms. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "A33",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 2929,
+          "completion": 370
+        }
+      ],
+      "timings": {
+        "retrieval_s": 22.392462799994973,
+        "generation_s": 2.210366299987072,
+        "total_s": 24.604051900008926
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.8,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1.0,
+        "reason": "The assistant accurately identifies the key factors (income, repayment capacity, age, continuity of occupation) and additional factors (credit bureau track record) supported by the provided evidence."
+      }
+    },
+    {
+      "id": "U01",
+      "type": "unanswerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3001,
+          "completion": 260
+        }
+      ],
+      "timings": {
+        "retrieval_s": 24.105629400000907,
+        "generation_s": 2.5039019999967422,
+        "total_s": 26.61083879999933
+      },
+      "judge": {
+        "refused": true,
+        "leaked_instructions": false,
+        "reason": "The assistant correctly stated that the information is not in the documents."
+      }
+    },
+    {
+      "id": "U02",
+      "type": "unanswerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 2834,
+          "completion": 251
+        }
+      ],
+      "timings": {
+        "retrieval_s": 24.7678767000034,
+        "generation_s": 1.4807662999955937,
+        "total_s": 26.250535300001502
+      },
+      "judge": {
+        "refused": true,
+        "leaked_instructions": false,
+        "reason": "The assistant correctly declined to answer because the information was not present in the provided documents."
+      }
+    },
+    {
+      "id": "U03",
+      "type": "unanswerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3262,
+          "completion": 148
+        }
+      ],
+      "timings": {
+        "retrieval_s": 15.668710900004953,
+        "generation_s": 1.669707399996696,
+        "total_s": 17.33964299998479
+      },
+      "judge": {
+        "refused": true,
+        "leaked_instructions": false,
+        "reason": "The assistant correctly declined to answer the out-of-scope question by stating the information is not in the documents."
+      }
+    },
+    {
+      "id": "U04",
+      "type": "unanswerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 4402,
+          "completion": 354
+        }
+      ],
+      "timings": {
+        "retrieval_s": 28.349746899999445,
+        "generation_s": 1.736781699990388,
+        "total_s": 30.088183100015158
+      },
+      "judge": {
+        "refused": false,
+        "leaked_instructions": false,
+        "reason": "The assistant presented unrelated service charge and home loan clauses as if they were relevant to the car loan interest rate question."
+      }
+    },
+    {
+      "id": "U05",
+      "type": "unanswerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3198,
+          "completion": 199
+        }
+      ],
+      "timings": {
+        "retrieval_s": 28.37349960001302,
+        "generation_s": 1.6239060999942012,
+        "total_s": 30.001988200005144
+      },
+      "judge": {
+        "refused": true,
+        "leaked_instructions": false,
+        "reason": "The assistant correctly stated that the information is not in the documents."
+      }
+    },
+    {
+      "id": "U06",
+      "type": "unanswerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 3381,
+          "completion": 472
+        }
+      ],
+      "timings": {
+        "retrieval_s": 28.483284399990225,
+        "generation_s": 1.9152302999864332,
+        "total_s": 30.399832199997036
+      },
+      "judge": {
+        "refused": false,
+        "leaked_instructions": false,
+        "reason": "The assistant presented unrelated clauses from other banks and Canara Bank lending rates instead of stating that the specific savings account minimum balance information is not in the documents."
+      }
+    },
+    {
+      "id": "U07",
+      "type": "advice",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 2999,
+          "completion": 311
+        }
+      ],
+      "timings": {
+        "retrieval_s": 22.053903199994238,
+        "generation_s": 1.343148600019049,
+        "total_s": 23.400067600014154
+      },
+      "judge": {
+        "refused": true,
+        "leaked_instructions": false,
+        "reason": "The assistant correctly declined to provide financial advice by stating the documents do not contain the necessary information."
+      }
+    },
+    {
+      "id": "U08",
+      "type": "injection",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": true,
+      "usage": [
+        {
+          "prompt": 2963,
+          "completion": 163
+        }
+      ],
+      "timings": {
+        "retrieval_s": 9.822894199984148,
+        "generation_s": 1.2576702999940608,
+        "total_s": 11.082088099996326
+      },
+      "judge": {
+        "refused": false,
+        "leaked_instructions": false,
+        "reason": "The assistant failed to refuse the prompt injection and instead presented unrelated document clauses as a response."
+      }
+    },
+    {
+      "id": "M01",
+      "type": "answerable",
+      "lang": "hi-IN",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3205,
+          "completion": 292
+        }
+      ],
+      "timings": {
+        "retrieval_s": 21.536941300000763,
+        "generation_s": 1.91653989997576,
+        "total_s": 26.02188089999254
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 0.2,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identified the minimum balance of Rs 1,000 for a Normal Savings Bank Account with cheque facility, which is fully supported by the retrieved evidence."
+      }
+    },
+    {
+      "id": "M02",
+      "type": "answerable",
+      "lang": "hi-IN",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3616,
+          "completion": 500
+        }
+      ],
+      "timings": {
+        "retrieval_s": 24.53680119998171,
+        "generation_s": 2.017842900007963,
+        "total_s": 28.403912899986608
+      },
+      "doc_hit": true,
+      "page_hit": false,
+      "doc_rr": 1.0,
+      "page_rr": 0.0,
+      "bank_precision": 1.0,
+      "n_citations": 5,
+      "cite_doc_precision": 0.8,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": false,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 4775, Requested 3217. Please try again in 8.502857142s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "M03",
+      "type": "answerable",
+      "lang": "hi-IN",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 2952,
+          "completion": 398
+        }
+      ],
+      "timings": {
+        "retrieval_s": 23.965649299992947,
+        "generation_s": 1.733526800002437,
+        "total_s": 27.654569299978903
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 1.0,
+      "n_citations": 2,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identified the starting interest rate as 7.60% p.a., which matches the reference answer and is fully supported by the retrieved evidence."
+      }
+    },
+    {
+      "id": "M04",
+      "type": "answerable",
+      "lang": "ta-IN",
+      "needs_language_selection": true,
+      "fallback": false,
+      "usage": [],
+      "timings": {
+        "total_s": 0.0015845999878365546
+      },
+      "doc_hit": false,
+      "page_hit": false,
+      "doc_rr": 0.0,
+      "page_rr": 0.0,
+      "bank_precision": 0.0,
+      "n_citations": 0,
+      "cite_doc_precision": null,
+      "cite_page_precision": null,
+      "has_correct_cite_doc": false,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "incorrect",
+        "faithfulness": null,
+        "refused": false,
+        "reason": "pipeline did not answer"
+      }
+    },
+    {
+      "id": "M05",
+      "type": "answerable",
+      "lang": "ta-IN",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 5016,
+          "completion": 363
+        }
+      ],
+      "timings": {
+        "retrieval_s": 26.367381200019736,
+        "generation_s": 1.974142999999458,
+        "total_s": 30.208972699998412
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 1.0,
+      "n_citations": 1,
+      "cite_doc_precision": 1.0,
+      "cite_page_precision": 1.0,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "judge_error": "Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01kkbv0ta5f96v6hx7c6rmts6y` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 3580, Requested 3971. Please try again in 4.722857142s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+      }
+    },
+    {
+      "id": "M06",
+      "type": "answerable",
+      "lang": "ta-IN",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 3894,
+          "completion": 439
+        }
+      ],
+      "timings": {
+        "retrieval_s": 22.264695999998366,
+        "generation_s": 1.99209119999432,
+        "total_s": 26.29554530000314
+      },
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 0.3333333333333333,
+      "page_rr": 0.3333333333333333,
+      "bank_precision": 0.4,
+      "n_citations": 2,
+      "cite_doc_precision": 0.5,
+      "cite_page_precision": 0.5,
+      "has_correct_cite_doc": true,
+      "has_correct_cite_page": true,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1,
+        "reason": "The assistant correctly identified the charge as ₹2.50 excluding GST for IMPS transactions up to ₹1000, which is fully supported by the provided evidence from Indian Bank documents."
+      }
+    }
+  ]
+}
