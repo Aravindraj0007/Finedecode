@@ -145,7 +145,7 @@
 
 .example-chip {
   padding: 8px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--surface);
   color: var(--ink);
@@ -195,6 +195,22 @@
   color: var(--accent);
   font-weight: 700;
   font-size: 0.85rem;
+}
+
+.welcome-limits {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.welcome-limits p {
+  margin: 0;
 }
 
 .welcome-footnote {
@@ -282,7 +298,7 @@
 
 .ghost-button {
   padding: 5px 11px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ink-soft);
@@ -313,9 +329,15 @@
 
 .thinking {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  color: var(--muted);
+  color: var(--ink-soft);
+}
+
+.thinking-text {
+  flex: 1 1 14rem;
+  margin: 0;
 }
 
 .typing-dots {
@@ -373,7 +395,7 @@
 .disclaimer {
   margin: 14px 0 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.9rem;
   line-height: 1.5;
 }
 
@@ -384,6 +406,24 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.understood {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  opacity: 0.92;
+}
+
+.scope-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+
+.scope-hint p {
+  font-weight: 500;
 }
 
 .hint {
@@ -420,7 +460,32 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  font-size: 0.82rem;
+  font-size: 0.88rem;
+}
+
+.citation-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.citation-date {
+  padding: 1px 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.badge-upload {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.quote-label {
+  margin: 10px 0 4px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
 .bank-badge {
@@ -445,7 +510,6 @@
 }
 
 .citation-page {
-  margin-left: auto;
   padding: 1px 8px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -456,7 +520,7 @@
 }
 
 .citation-quote {
-  margin: 10px 0 0;
+  margin: 0;
   padding-left: 12px;
   border-left: 3px solid var(--accent);
   color: var(--ink-soft);
@@ -550,6 +614,16 @@
   background: var(--primary-soft);
 }
 
+.language-options button:disabled {
+  opacity: 0.55;
+}
+
+.language-options button.is-chosen {
+  background: var(--primary);
+  color: var(--on-primary);
+  opacity: 1;
+}
+
 /* ---------- Errors ---------- */
 
 .error-banner {
@@ -570,6 +644,96 @@
   margin: 0;
 }
 
+.error-reference {
+  margin-top: 4px !important;
+  font-size: 0.82rem;
+  opacity: 0.9;
+}
+
+.error-banner .secondary-button {
+  margin-top: 10px;
+}
+
+.offline-banner {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+  font-size: 0.9rem;
+}
+
+/* ---------- Buttons ---------- */
+
+.secondary-button,
+.primary-button {
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.secondary-button {
+  border: 1px solid var(--primary);
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: var(--primary-soft);
+}
+
+.secondary-button:disabled {
+  opacity: 0.55;
+}
+
+.primary-button {
+  border: 0;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.primary-button:hover {
+  background: var(--primary-hover);
+}
+
+.text-button {
+  flex: 0 0 auto;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------- Crash fallback (ErrorBoundary) ---------- */
+
+.crash {
+  max-width: 520px;
+  margin: 15vh auto 0;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+.crash h1 {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+}
+
+.crash p {
+  margin: 10px 0 18px;
+  color: var(--ink-soft);
+}
+
 /* ---------- Composer ---------- */
 
 .composer {
@@ -585,15 +749,17 @@
   align-items: flex-end;
   gap: 6px;
   padding: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-md);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+/* The textarea has no outline of its own; the whole box shows the focus ring. */
 .composer-box:focus-within {
-  border-color: var(--primary);
+  border-color: var(--focus);
+  box-shadow: var(--shadow-md), 0 0 0 2px var(--focus);
 }
 
 .composer-box textarea {
@@ -742,6 +908,24 @@
   color: var(--primary);
 }
 
+.chip-action {
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: var(--surface);
+  color: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.chip-action:disabled {
+  opacity: 0.6;
+}
+
+.chip-busy > span:last-child {
+  white-space: normal;
+}
+
 .chip-voice {
   background: var(--accent-soft);
   color: var(--accent);
@@ -805,5 +989,4 @@
   .bubble { padding: 14px; }
   .message.user .bubble { max-width: 92%; }
   .composer-hint { display: none; }
-  .citation-page { margin-left: 0; }
 }

@@ -41,6 +41,7 @@
   --ink-soft: #3a4d5c;
   --muted: #56677a;
   --line: #dde2e3;
+  --line-strong: #7b8794; /* >= 3:1 on --surface and --bg: borders of inputs */
   --primary: #145c66;
   --primary-hover: #0e4950;
   --on-primary: #ffffff;
@@ -86,6 +87,7 @@
     --ink-soft: #c3d1db;
     --muted: #9aadbb;
     --line: #263b4a;
+    --line-strong: #6d8293;
     --primary: #5cbcc6;
     --primary-hover: #7fd0d8;
     --on-primary: #04222a;
@@ -117,6 +119,12 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* Keep focused or scrolled-to content clear of the sticky header and composer. */
+html {
+  scroll-padding-top: 88px;
+  scroll-padding-bottom: 180px;
 }
 
 body {

@@ -12,14 +12,14 @@ const STEPS = [
   { title: 'You verify', text: 'Get an answer with the exact page cited.' },
 ]
 
-/** First-run empty state: what FinDecode does, example questions, how it works. */
+/** First-run empty state: what FinDecode does and doesn't do, example questions, how it works. */
 export default function WelcomePanel({ onAsk, disabled }) {
   return (
     <section className="welcome" aria-labelledby="welcome-title">
       <h2 id="welcome-title">Clear answers about your bank's rules</h2>
       <p className="welcome-lead">
-        FinDecode answers questions about charges, limits and rules using official bank and RBI documents,
-        and shows the exact page each answer comes from.
+        Ask about bank charges, minimum balance, ATM limits, loans, cards and RBI rules. I answer only from
+        official bank and RBI documents, and show the page so you can check.
       </p>
 
       <h3 className="section-label">Try asking</h3>
@@ -43,9 +43,20 @@ export default function WelcomePanel({ onAsk, disabled }) {
         ))}
       </ol>
 
+      <div className="welcome-limits">
+        <p>
+          <strong>What I can't do:</strong> I can't see your account, I don't give financial advice, and charges
+          change often — always confirm with your bank before acting.
+        </p>
+        <p>
+          <strong>Documents from:</strong> SBI, HDFC, ICICI, Axis, Kotak, Union Bank, Indian Bank, Canara Bank,
+          Bank of Baroda and RBI. Coverage within each bank is partial.
+        </p>
+      </div>
+
       <p className="welcome-footnote">
         Works in English, <span lang="hi">हिन्दी</span> and <span lang="ta">தமிழ்</span> — type or use the microphone.
-        Attach your own bank PDF to ask about it.
+        You can also attach a PDF from your bank (for example your loan agreement) and ask about it.
       </p>
     </section>
   )
