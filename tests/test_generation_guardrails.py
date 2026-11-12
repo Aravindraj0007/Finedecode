@@ -36,7 +36,7 @@ def _context(*children: dict) -> dict:
 
 def _llm_json(**fields) -> str:
     payload = {"answer_found": True, "answer": "SBI requires Rs. 1,000.", "citations": [],
-               "disclaimer": "These are the clauses we found, not a complete review."}
+               "disclaimer": "This is based on the quoted pages only and may not be the full or latest rule. Confirm with your bank before acting."}
     payload.update(fields)
     return json.dumps(payload)
 

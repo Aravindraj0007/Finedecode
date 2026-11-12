@@ -28,7 +28,7 @@ HINDI = "hi-IN"
 TAMIL = "ta-IN"
 SUPPORTED_LANGUAGES = {ENGLISH, HINDI, TAMIL}
 LANGUAGE_NAMES = {ENGLISH: "English", HINDI: "Hindi", TAMIL: "Tamil"}
-LANGUAGE_PROMPT = "Which language would you like to continue in — English, Tamil, or Hindi?"
+LANGUAGE_PROMPT = "Which language should I answer in? / मैं किस भाषा में जवाब दूँ? / எந்த மொழியில் பதில் வேண்டும்?"
 MAYURA_MAX_CHARS = 1_000
 MIN_VOICE_LANGUAGE_CONFIDENCE = 0.70
 # Code-mixed text counts as Tamil/Hindi when at least this share of its letters

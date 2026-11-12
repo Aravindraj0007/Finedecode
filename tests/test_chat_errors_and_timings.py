@@ -12,7 +12,7 @@ from backend.main import app
 RESPONSE = {
     "answer": "Answer from retrieved evidence.",
     "citations": [],
-    "disclaimer": "These are the clauses we found, not a complete review.",
+    "disclaimer": "This is based on the quoted pages only and may not be the full or latest rule. Confirm with your bank before acting.",
     "model": "test-model",
 }
 

@@ -40,7 +40,7 @@ ANSWER = {
     "answer": "SBI requires a monthly average balance of Rs 3000.",
     "citations": [{"bank": "SBI", "institution": "SBI", "document_name": "sbi_charges.pdf",
                    "clause_text": "Monthly average balance of Rs 3000 applies.", "page": 1}],
-    "disclaimer": "These are the clauses we found, not a complete review.",
+    "disclaimer": "This is based on the quoted pages only and may not be the full or latest rule. Confirm with your bank before acting.",
     "model": "test-model",
     "no_results": False,
 }
@@ -177,6 +177,14 @@ class AgentGraphTests(unittest.TestCase):
         self.assertEqual(result["citations"], ANSWER["citations"])
         self.assertFalse(result["no_results"])
         self.assertIn("waived for salary accounts", result["warning"])
+        self.assertTrue(result["warning"].startswith(
+            "Part of this answer could not be matched to the quoted text. Please confirm these details with the bank:"))
+
+    def test_long_flagged_claims_are_cut_to_200_characters(self):
+        warning = graph._partly_verified_warning(["x" * 150, "y" * 150])
+        details = warning[len(graph.PARTLY_VERIFIED_WARNING) + 1:]
+        self.assertEqual(len(details), 200)
+        self.assertTrue(details.endswith("..."))
 
     def test_analyse_failure_falls_back_to_the_original_query(self):
         with patch(LLM, side_effect=llm(RuntimeError("LLM down"), SUPPORTED)), \

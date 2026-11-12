@@ -30,8 +30,15 @@ from backend.retrieval.titles import UPLOADED_INSTITUTION, display_title
 from config import settings
 
 logger = logging.getLogger(__name__)
-NO_RESULTS_ANSWER = "I couldn't find relevant information in the available documents. Please try rephrasing your question or check the official bank document."
-UNVERIFIED_ANSWER = "I couldn't produce a verified answer from the documents. Please try rephrasing your question or check the official bank document."
+NO_RESULTS_ANSWER = (
+    "I couldn't find this in the documents I have. My documents cover only some products of each bank, "
+    "so this may simply not be included. Please check the bank's official service-charges page or ask "
+    "its customer care. If you have the bank's document as a PDF, you can attach it here."
+)
+UNVERIFIED_ANSWER = (
+    "I found related pages but couldn't confirm an exact answer from them, so I won't guess. "
+    "Try asking more specifically (bank, account type, the charge name), or check with the bank."
+)
 LLM_DOWN_ANSWER = "I couldn't generate an answer right now. These are the closest matching clauses from a search of the documents; they are unverified and may not answer your question."
 LLM_RATE_LIMIT_WARNING = ("The answer service has reached its usage limit for now. These are unverified "
                           "search results; please try again later.")
@@ -60,13 +67,12 @@ _NO_EVIDENCE_PHRASES = (
 )
 
 
-def _result(answer: str, citations: list[dict], no_results: bool,
-            disclaimer: str = DEFAULT_DISCLAIMER, warning: str | None = None) -> dict:
+def _result(answer: str, citations: list[dict], no_results: bool, warning: str | None = None) -> dict:
     """Build the response dict consumed by the chat API."""
     result = {
         "answer": answer,
         "citations": citations,
-        "disclaimer": disclaimer,
+        "disclaimer": DEFAULT_DISCLAIMER,
         "model": settings.LLM_MODEL_NAME,
         "no_results": no_results,
     }
@@ -263,5 +269,5 @@ def run_response(query: str, context: dict, query_type: str = QUERY_ONLY) -> dic
         logger.warning("[generation] answer had no verifiable citations; refusing")
         return _result(UNVERIFIED_ANSWER, [], no_results=True)
 
-    disclaimer = str(generated.get("disclaimer") or DEFAULT_DISCLAIMER).strip()
-    return _result(answer, citations, no_results=False, disclaimer=disclaimer)
+    # The disclaimer is fixed wording, not model output, so it is always exact.
+    return _result(answer, citations, no_results=False)

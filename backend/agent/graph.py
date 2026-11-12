@@ -42,11 +42,13 @@ OUT_OF_SCOPE_ANSWER = (
     "I can only answer questions about Indian banking products, charges and rules "
     "from the bank and RBI documents I have. Please ask a banking question."
 )
-NOT_VERIFIED_ANSWER = (
-    "I couldn't verify an answer to this against the documents. Please try rephrasing "
-    "your question or check the official bank document."
+# Same wording as an unverifiable answer from answer.run_response.
+NOT_VERIFIED_ANSWER = answer.UNVERIFIED_ANSWER
+PARTLY_VERIFIED_WARNING = (
+    "Part of this answer could not be matched to the quoted text. Please confirm these details with the bank:"
 )
-PARTLY_VERIFIED_WARNING = "Some details could not be checked against the cited clauses; please confirm them with the bank: "
+# The verifier's claims are raw model text; show at most this much of them.
+MAX_FLAGGED_CLAIMS_CHARS = 200
 MAX_RETRIES = 1
 
 # Words too common to show that a source is about the question (used only by
@@ -151,6 +153,14 @@ def missing_numbers(answer_text: str, clauses: list[str]) -> list[str]:
     for clause in clauses:
         cited |= _numbers(clause)
     return sorted(_numbers(answer_text) - cited)
+
+
+def _partly_verified_warning(claims: list[str]) -> str:
+    """The warning for minor unsupported claims, with the claims cut to 200 chars."""
+    details = "; ".join(claims)
+    if len(details) > MAX_FLAGGED_CLAIMS_CHARS:
+        details = details[: MAX_FLAGGED_CLAIMS_CHARS - 3].rstrip() + "..."
+    return f"{PARTLY_VERIFIED_WARNING} {details}"
 
 
 def _base_response(answer: str, no_results: bool) -> dict:
@@ -327,7 +337,7 @@ def verify_answer(state: AgentState) -> dict:
         return {"response": _refusal(response), "llm_calls": 1,
                 "trace": _trace("verify_answer", started, f"main claim unsupported; refused ({len(claims)} claims)")}
     if claims:
-        flagged = {**response, "warning": PARTLY_VERIFIED_WARNING + "; ".join(claims)}
+        flagged = {**response, "warning": _partly_verified_warning(claims)}
         return {"response": flagged, "llm_calls": 1,
                 "trace": _trace("verify_answer", started, f"supported; {len(claims)} minor claims flagged")}
     return {"llm_calls": 1, "trace": _trace("verify_answer", started, "supported")}
