@@ -89,9 +89,18 @@ to be verified again.
 ### Rewritten queries keep bank names
 
 Retrieval filters on the banks named in the search text. If a rewrite drops
-"SBI", the search silently widens to every bank. `_safe_search_query`
-therefore rejects any rewrite that loses a bank named in the original question
-and keeps the original instead.
+"SBI", the search silently widens to every bank; if it adds "HDFC", it narrows
+to a bank the user never asked about. `_safe_search_query` therefore requires
+the set of banks detected in the rewrite to equal the set in the original
+question, and keeps the original otherwise.
+
+### Privacy of the trace
+
+`agent_trace` is returned to the client and each step is logged at INFO, so a
+step's `decision` is a short category ("proceed: rewritten query", "retry with
+rewritten query") and never contains the question or its rewrite. The
+rewritten query is logged only at DEBUG; INFO logs carry its length and a short
+SHA-1 hash (`query_fingerprint`).
 
 ## Latency and cost: does each call earn its place?
 
@@ -169,5 +178,6 @@ and should be removed.
 - The gold set has no deliberately ambiguous questions. Add a few before
   trusting the clarification path.
 - A clarification is returned with `no_results: false` and
-  `needs_clarification: true`. The eval harness does not yet record
-  `needs_clarification`, so the judge will see these as answers.
+  `needs_clarification: true`. The eval harness records `needs_clarification`
+  and scores a clarification as "clarified" (counted as declining for
+  out-of-scope questions), not as an answer.

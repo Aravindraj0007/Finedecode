@@ -10,14 +10,14 @@ thin wrapper; the raw command is shown next to it so nothing depends on `make`.
 | [uv](https://docs.astral.sh/uv/) | Python env + dependencies | One tool for the venv, Python 3.10 and a cross-platform lockfile (`uv.lock`); much faster than pip. |
 | `pyproject.toml` | the dependency list | Single source of truth. `uv.lock` pins every transitive version; `requirements.txt` is *generated* from it for pip users. |
 | ruff | Python lint | One fast tool replacing flake8 + isort + pyupgrade; configured in `pyproject.toml`. |
-| pytest | Python tests | Runs the `unittest` tests; 166 tests, no network, no models. |
+| pytest | Python tests | Runs the `unittest` tests; 214 tests, no network, no models. |
 | oxlint + vite | web UI lint/build | Already the frontend's tools (`frontend/package.json`). |
 | Docker / compose | packaging | Reproducible CPU image; models and index stay outside it. |
 | GitHub Actions | CI | Runs lint + tests + frontend build on every push/PR (`.github/workflows/ci.yml`). |
 
 ## Setup
 
-Prerequisites: [uv](https://docs.astral.sh/uv/getting-started/installation/) and Node 20.19+ (for the UI).
+Prerequisites: [uv](https://docs.astral.sh/uv/getting-started/installation/) and Node 20.19+ or 22.12+ (for the UI; Vite 8 needs one of these, CI uses Node 22).
 
 ```bash
 cp .env.example .env          # then fill in LLM_API_KEY and SARVAM_API_KEY
@@ -81,8 +81,7 @@ To use an NVIDIA GPU locally:
 2. `uv lock && uv sync` (don't commit these two changes).
 3. In `.env`: `EMBEDDING_DEVICE=cuda` and `RERANKER_DEVICE=cuda`.
 
-Note `.env.example` currently says `cuda` for both devices; on a CPU-only
-machine set them to `cpu` (the defaults in `config.py`).
+`.env.example` and the `config.py` defaults use `cpu` for both devices.
 
 ## Where things live
 
@@ -103,13 +102,13 @@ Defaults are in `config.py`; the template is `.env.example`.
 
 | Group | Variables |
 |---|---|
-| LLM (OpenAI-compatible, Groq by default) | `LLM_API_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_NAME`, `LLM_TEMPERATURE`, `LLM_MAX_TOKENS`, `LLM_TIMEOUT_SECONDS`, `LLM_JSON_MODE`, optional `MIN_RERANK_SCORE` |
+| LLM (OpenAI-compatible, Groq by default) | `LLM_API_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_NAME`, `LLM_TEMPERATURE`, `LLM_MAX_TOKENS`, `LLM_TIMEOUT_SECONDS`, `LLM_JSON_MODE`, optional `MIN_RERANK_SCORE`; evaluation only: `LLM_PROVIDER` (`groq` or `file_bridge`), `LLM_BRIDGE_DIR`, `LLM_BRIDGE_TIMEOUT_SECONDS` |
 | Agent ([AGENT.md](AGENT.md)) | `AGENT_MODE`, `AGENT_WEAK_EVIDENCE_SCORE`, `AGENT_LLM_VERIFY` |
-| Sarvam (translation / speech) | `SARVAM_API_KEY`, `SARVAM_TIMEOUT_SECONDS` |
+| Sarvam (translation / speech) | `SARVAM_API_KEY` (empty or the `.env.example` placeholder = not configured), `SARVAM_TIMEOUT_SECONDS` |
 | Models | `EMBEDDING_MODEL_NAME`, `EMBEDDING_DEVICE`, `EMBEDDING_CACHE_DIR`, `EMBEDDING_BATCH_SIZE`, `RERANKER_MODEL_NAME`, `RERANKER_DEVICE`, `RERANKER_CACHE_DIR`, `RERANKER_BATCH_SIZE` |
 | Chunking | `PARENT_CHUNK_SIZE`, `PARENT_CHUNK_OVERLAP`, `CHILD_CHUNK_SIZE`, `CHILD_CHUNK_OVERLAP` |
 | Qdrant / retrieval | `QDRANT_PATH`, `QDRANT_BANK_COLLECTION`, `QDRANT_UPLOADED_COLLECTION`, `QDRANT_BATCH_SIZE`, `RETRIEVAL_INITIAL_TOP_K`, `RETRIEVAL_TOP_N`, `QDRANT_TIMEOUT_SECONDS`, `PIPELINE_TIMEOUT_SECONDS` |
-| Data / uploads | `RAW_DATA_DIR`, `UPLOAD_DIR`, `MAX_UPLOAD_SIZE_MB` |
+| Data / uploads | `RAW_DATA_DIR`, `UPLOAD_DIR`, `MAX_UPLOAD_SIZE_MB`, `UPLOAD_RETENTION_HOURS` (uploads older than this are deleted at startup; default 24) |
 | App | `APP_HOST`, `APP_PORT`, `APP_DEBUG`, `LOG_LEVEL`, `CORS_ORIGINS` |
 | Hugging Face | `HF_HUB_OFFLINE=1` (tests, or offline use once models are cached); `HF_HOME` (set in Docker to the models volume) |
 | Frontend (build time) | `VITE_API_BASE_URL` (default `http://localhost:8000`) |
