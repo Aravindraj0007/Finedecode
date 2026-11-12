@@ -19,9 +19,9 @@ export function formatMegabytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-/** Appends the request reference so users can quote it when reporting a problem. */
-export function formatErrorMessage(message, requestId) {
-  return requestId ? `${message} Reference: ${requestId}` : message
+/** Second line under an error so users can quote it when asking for help. */
+export function supportReference(requestId) {
+  return requestId ? `Reference for support: ${requestId}` : ''
 }
 
 /** A follow-up answer to a clarifying question keeps the original question as context. */
@@ -52,4 +52,45 @@ export function bankTone(bank) {
   let hash = 0
   for (const character of name) hash = (hash * 31 + character.charCodeAt(0)) % 997
   return (hash % TONE_COUNT) + 1
+}
+
+/** Text shown while waiting for an answer, by how long we have waited. */
+export function waitingText(elapsedMs) {
+  if (elapsedMs >= 60_000) return 'Still working — checking the answer against the source. Please keep this page open.'
+  if (elapsedMs >= 15_000) return 'Reading the matching pages… this usually takes 1–2 minutes.'
+  return 'Searching official documents…'
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** "2024-04-01" (or a full ISO timestamp) -> "1 Apr 2024"; '' when missing or invalid. */
+export function formatEffectiveDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''))
+  if (!match) return ''
+  const [, year, month, day] = match.map(Number)
+  if (month < 1 || month > 12 || day < 1 || day > 31) return ''
+  return `${day} ${MONTHS[month - 1]} ${year}`
+}
+
+/** File extension for a MediaRecorder recording, from its MIME type. */
+export function recordingExtension(mimeType) {
+  const type = String(mimeType || '').toLowerCase()
+  if (type.includes('ogg')) return 'ogg'
+  if (type.includes('mp4') || type.includes('m4a') || type.includes('aac')) return 'm4a'
+  return 'webm'
+}
+
+/** The agent trace is a developer tool: shown in `npm run dev` or with ?debug=1. */
+export function isDebugMode(isDev, search) {
+  return Boolean(isDev) || new URLSearchParams(search || '').get('debug') === '1'
+}
+
+/**
+ * Which callout an answer needs: 'notFound', 'noConfirmed' (the documents matched
+ * but the answer could not be verified), 'needsChecking' (a warning) or ''.
+ */
+export function answerCallout(message) {
+  if (message?.no_results) return /verif/i.test(message.answer || '') ? 'noConfirmed' : 'notFound'
+  if (message?.warning) return 'needsChecking'
+  return ''
 }
