@@ -202,15 +202,17 @@ def upsert_vectors(
 
 def delete_document_points(
     collection_name: str,
-    institution: str,
+    institution: str | None,
     document_name: str,
 ) -> None:
     """
-    Delete every point belonging to one document of one institution.
+    Delete every point belonging to one document (of one institution).
 
     Called before re-ingesting a document: point IDs depend on chunk
     position, so a changed document would otherwise leave stale chunks.
-    Does nothing if the collection does not exist yet.
+    Also used to remove an uploaded document; institution=None then
+    matches on document_name alone. Does nothing if the collection does not
+    exist yet.
     """
     client = get_qdrant_client()
 
@@ -218,12 +220,10 @@ def delete_document_points(
     if collection_name not in existing:
         return
 
-    document_filter = Filter(
-        must=[
-            FieldCondition(key="institution", match=MatchValue(value=institution)),
-            FieldCondition(key="document_name", match=MatchValue(value=document_name)),
-        ]
-    )
+    conditions = [FieldCondition(key="document_name", match=MatchValue(value=document_name))]
+    if institution:
+        conditions.append(FieldCondition(key="institution", match=MatchValue(value=institution)))
+    document_filter = Filter(must=conditions)
     client.delete(
         collection_name=collection_name,
         points_selector=FilterSelector(filter=document_filter),

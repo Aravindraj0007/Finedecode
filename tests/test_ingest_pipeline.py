@@ -109,6 +109,13 @@ class IngestPipelineTests(unittest.TestCase):
         self.assertIsNone(by_doc["plain.pdf"]["effective_date"])
         self.assertIsNone(by_doc["plain.pdf"]["date_source"])
 
+    def test_upload_date_comes_from_the_name_without_the_uuid_prefix(self) -> None:
+        name = "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed_notice-01-04-2025.pdf"
+        self._ingest("uploaded", name, ["no date here"])
+        payload = _all_payloads(self.client)[0]
+        self.assertEqual(payload["effective_date"], "2025-04-01")
+        self.assertEqual(payload["date_source"], "filename")
+
     def test_bank_documents_are_not_redacted(self) -> None:
         self._ingest("sbi", "contact.pdf", ["Customer care: contact@sbi.co.in"])
         self.assertIn("contact@sbi.co.in", _all_payloads(self.client)[0]["child_text"])
@@ -136,6 +143,19 @@ class DeleteDocumentPointsTests(unittest.TestCase):
             qdrant_store.delete_document_points(COLLECTION, "SBI", "x.pdf")
             left = {(p["institution"], p["document_name"]) for p in _all_payloads(client)}
         self.assertEqual(left, {("HDFC", "x.pdf"), ("SBI", "y.pdf")})
+
+    def test_without_institution_every_point_of_the_document_is_deleted(self) -> None:
+        client = QdrantClient(":memory:")
+        with patch.object(qdrant_store, "_client", client):
+            qdrant_store.create_collection(COLLECTION, vector_size=DIM)
+            qdrant_store.upsert_vectors(
+                COLLECTION, ids=["a", "b"], vectors=_fake_embed(["a", "b"]),
+                payloads=[{"institution": "UPLOADED", "document_name": "x.pdf"},
+                          {"institution": "UPLOADED", "document_name": "y.pdf"}],
+            )
+            qdrant_store.delete_document_points(COLLECTION, None, "x.pdf")
+            left = [p["document_name"] for p in _all_payloads(client)]
+        self.assertEqual(left, ["y.pdf"])
 
 
 if __name__ == "__main__":

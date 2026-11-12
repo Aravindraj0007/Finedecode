@@ -7,7 +7,8 @@
 #   1. Creating the FastAPI app instance with metadata (title, description).
 #   2. Configuring CORS middleware to allow React frontend requests.
 #   3. Including API routers from the api/ package (chat, upload, health).
-#   4. Providing the startup entry point for Uvicorn.
+#   4. Deleting expired uploads at startup (lifespan).
+#   5. Providing the startup entry point for Uvicorn.
 #
 # Architecture Note:
 #   The frontend is a separate React + Vite application (in frontend/).
@@ -20,15 +21,18 @@
 #   uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 # =============================================================================
 
+import asyncio
 import logging
 import os
 import re
 import sys
 import time
 import uuid
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 # -------------------------------------------------------------------------
 # Add the project root to sys.path so that top-level modules (e.g., config)
@@ -45,6 +49,7 @@ configure_logging()
 
 from backend.api.chat import router as chat_router
 from backend.api.health import router as health_router
+from backend.api.upload import cleanup_old_uploads, content_length_too_large, too_large_detail
 from backend.api.upload import router as upload_router
 
 logger = logging.getLogger(__name__)
@@ -52,6 +57,16 @@ logger = logging.getLogger(__name__)
 # Accept a caller-supplied X-Request-ID only if it is short and plain, so it
 # cannot be used to inject odd content into logs or response headers.
 _REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Startup: delete uploads (files and vectors) past their retention period."""
+    try:
+        await asyncio.to_thread(cleanup_old_uploads)
+    except Exception:  # noqa: BLE001 - cleanup must never stop the API starting
+        logger.exception("[startup] upload cleanup failed")
+    yield
 
 
 # ---------------------------------------------------------------------------
@@ -63,12 +78,14 @@ _REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}")
 app = FastAPI(
     title="FinDecode API",
     description=(
-        "Agentic AI-powered Banking Knowledge Assistant. "
-        "Answers customer queries using official banking documents "
-        "through a Retrieval-Augmented Generation (RAG) pipeline "
-        "with parent-child retrieval, cross-encoder reranking and cited answers."
+        "Banking knowledge assistant over official Indian bank and RBI documents. "
+        "Retrieval-augmented generation: parent-child retrieval in Qdrant, "
+        "cross-encoder reranking, and answers whose citations are checked word-for-word "
+        "against the retrieved text. Optional LangGraph agent mode (AGENT_MODE). "
+        "English, Hindi and Tamil via Sarvam AI; PDF uploads."
     ),
     version="2.0.0",
+    lifespan=lifespan,
 )
 
 
@@ -92,6 +109,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ---------------------------------------------------------------------------
+# 2a. Upload size guard
+# ---------------------------------------------------------------------------
+# Refuse an oversized upload from its Content-Length header, before the body
+# is read. Defined before the request-ID middleware so that one stays the
+# outermost layer and still logs and tags this response.
+# ---------------------------------------------------------------------------
+@app.middleware("http")
+async def upload_size_guard(request: Request, call_next):
+    if (request.method == "POST" and request.url.path == "/api/upload/document"
+            and content_length_too_large(request.headers.get("content-length"))):
+        return JSONResponse(status_code=413, content={"detail": too_large_detail()})
+    return await call_next(request)
 
 
 # ---------------------------------------------------------------------------
@@ -131,7 +163,7 @@ async def request_context_middleware(request: Request, call_next):
 # ---------------------------------------------------------------------------
 # Each router handles a specific group of endpoints:
 #   - /api/chat    : Chat query endpoints (general + document-specific)
-#   - /api/upload  : File upload endpoints (PDF, DOCX, images, text)
+#   - /api/upload  : PDF upload and delete endpoints
 #   - /api/health  : Health check endpoint
 # ---------------------------------------------------------------------------
 app.include_router(chat_router, prefix="/api/chat", tags=["Chat"])

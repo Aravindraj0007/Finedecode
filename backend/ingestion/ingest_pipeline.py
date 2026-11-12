@@ -42,6 +42,7 @@ from backend.retrieval.qdrant_store import (
     delete_document_points,
     upsert_vectors,
 )
+from backend.utils.helpers import strip_upload_prefix
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -146,9 +147,11 @@ def ingest_document(
         ]
 
         # Freshness: one effective date per document, read before any
-        # redaction so the original text is used.
+        # redaction so the original text is used. An upload's stored name
+        # starts with a uuid; only the user's own file name can hold a date.
+        date_name = strip_upload_prefix(file_path.name) if is_upload else file_path.name
         effective_date, date_source = extract_effective_date(
-            [p["text"] for p in pages], file_path.name,
+            [p["text"] for p in pages], date_name,
         )
         logger.info(
             "Effective date for %s: %s (source: %s)",
