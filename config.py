@@ -74,6 +74,11 @@ class Settings(BaseSettings):
     # Disable client retries below; this is a per-call deadline, not a whole
     # pipeline deadline, so a slow provider cannot silently consume the request.
     LLM_TIMEOUT_SECONDS: float = 35.0
+    # "groq" (any OpenAI-compatible API, production) or "file_bridge" (offline
+    # evaluation: requests/responses exchanged as files; see generation/file_bridge.py).
+    LLM_PROVIDER: str = "groq"
+    LLM_BRIDGE_DIR: str = "./.eval/bridge"
+    LLM_BRIDGE_TIMEOUT_SECONDS: float = 3600.0
     # Route chat through the LangGraph agent (backend/agent/) instead of the
     # fixed retrieve -> generate pipeline. Off by default until the eval
     # shows it is better; see docs/AGENT.md.

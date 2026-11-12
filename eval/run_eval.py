@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import statistics
 import sys
@@ -35,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config import settings  # noqa: E402
 from eval.verify_gold import load_questions, normalise  # noqa: E402
 
-JUDGE_MODEL = "qwen/qwen3.8-27b"
+JUDGE_MODEL = os.environ.get("EVAL_JUDGE_MODEL", "qwen/qwen3.8-27b")
 # USD per 1M tokens for the generator. Assumed list prices at time of writing;
 # override with --price-in / --price-out if your provider's pricing differs.
 DEFAULT_PRICE_IN, DEFAULT_PRICE_OUT = 0.15, 0.60

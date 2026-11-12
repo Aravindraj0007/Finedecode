@@ -36,7 +36,15 @@ def _create_client(base_url: str, api_key: str, timeout: float):
 
 
 def get_llm_client():
-    """Return the shared OpenAI-compatible client. Raises if no API key is set."""
+    """Return the shared OpenAI-compatible client. Raises if no API key is set.
+
+    LLM_PROVIDER=file_bridge (evaluation only) returns a client that hands each
+    request to an external responder through files; see file_bridge.py.
+    """
+    if settings.LLM_PROVIDER == "file_bridge":
+        from backend.generation.file_bridge import FileBridgeClient
+
+        return FileBridgeClient(settings.LLM_BRIDGE_DIR, settings.LLM_BRIDGE_TIMEOUT_SECONDS)
     if not settings.LLM_API_KEY or settings.LLM_API_KEY == PLACEHOLDER_KEY:
         raise ValueError("LLM_API_KEY is not properly configured in environment.")
     return _create_client(settings.LLM_API_BASE_URL, settings.LLM_API_KEY, settings.LLM_TIMEOUT_SECONDS)
