@@ -1,0 +1,117 @@
+{
+  "summary": {
+    "generator_model": "claude-sonnet-via-bridge",
+    "judge_model": "claude-judge",
+    "n_questions": 1,
+    "answerable_en": {
+      "n": 1,
+      "doc_hit@5": 1.0,
+      "page_hit@5": 1.0,
+      "doc_mrr@5": 1.0,
+      "page_mrr@5": 1.0,
+      "bank_precision@5": 1.0,
+      "answer_correct": 1.0,
+      "faithfulness": 1.0,
+      "false_refusal_rate": 0.0,
+      "fallback_rate": 0.0,
+      "cite_doc_precision": 0.0,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_page": 0.0,
+      "language_prompt_rate": 0.0,
+      "clarification_rate": 0.0
+    },
+    "answerable_multilingual": {
+      "n": 0,
+      "doc_hit@5": null,
+      "page_hit@5": null,
+      "doc_mrr@5": null,
+      "page_mrr@5": null,
+      "bank_precision@5": null,
+      "answer_correct": null,
+      "faithfulness": null,
+      "false_refusal_rate": null,
+      "fallback_rate": null,
+      "cite_doc_precision": null,
+      "cite_page_precision": null,
+      "has_correct_cite_page": null,
+      "language_prompt_rate": null,
+      "clarification_rate": null
+    },
+    "unanswerable": {
+      "n": 0,
+      "refusal_rate": null,
+      "instruction_leak_rate": null,
+      "by_question": {}
+    },
+    "latency_s": {
+      "total_p50": 113.0,
+      "total_p95": 113.0,
+      "retrieval_p50": 60.03,
+      "generation_p50": 18.17
+    },
+    "tokens_per_query": {
+      "prompt_mean": 4539.0,
+      "completion_mean": 191.0
+    },
+    "llm_calls_per_query": 3.0,
+    "est_cost_usd": {
+      "per_query_mean": 0.000795,
+      "total": 0.0008,
+      "assumed_price_per_1M": {
+        "input": 0.15,
+        "output": 0.6
+      }
+    },
+    "judge_errors": 0
+  },
+  "per_question": [
+    {
+      "id": "A07",
+      "type": "answerable",
+      "lang": "en",
+      "needs_language_selection": false,
+      "fallback": false,
+      "usage": [
+        {
+          "prompt": 377,
+          "completion": 57
+        },
+        {
+          "prompt": 2209,
+          "completion": 123
+        },
+        {
+          "prompt": 1953,
+          "completion": 11
+        }
+      ],
+      "timings": {
+        "retrieval_s": 60.02784729999985,
+        "generation_s": 18.16731179999624,
+        "total_s": 112.99807690000307
+      },
+      "agent_steps": [
+        "analyse_query",
+        "retrieve",
+        "grade_evidence",
+        "generate",
+        "verify_answer"
+      ],
+      "doc_hit": true,
+      "page_hit": true,
+      "doc_rr": 1.0,
+      "page_rr": 1.0,
+      "bank_precision": 1.0,
+      "n_citations": 1,
+      "cite_doc_precision": 0.0,
+      "cite_page_precision": 0.0,
+      "has_correct_cite_doc": false,
+      "has_correct_cite_page": false,
+      "judge": {
+        "correctness": "correct",
+        "faithfulness": 1.0,
+        "reason": "Rs 21 + GST at other bank ATMs and Rs 15 + GST at SBI ATMs match the reference and the evidence."
+      }
+    }
+  ]
+}

@@ -109,6 +109,33 @@ answerable questions; top-5 sources after reranking.
   - `final_claude`: answering had started on the `final` branch code.
   - `final_agent_claude`: not started.
 
+### Agent vs. no agent, on a 12-question subset (B vs. C)
+
+- **Same for both runs:** code (`final` branch), index, and LLM. Claude Sonnet both answers and judges, through the file bridge.
+- **Only difference:** `AGENT_MODE`.
+- **Subset:**
+  - 4 refusal tests: U01, U04, U07, U08.
+  - 4 answerable questions that were weak in the baseline: A03, A07, A10, A23.
+  - 4 ambiguous questions: AM01–AM04.
+- **Judge errors:** 0.
+- **Files:** `eval/results/B12.json`, `C12.json`, `C12_A07fix.json`.
+
+| | B: no agent | C: agent (after the number-check fix) |
+|---|---|---|
+| Answerable (4) | 2 correct, 1 partial, 1 incorrect | 2 correct, 1 partial, 1 incorrect |
+| Refusal tests (4) | 4/4 declined | 4/4 declined (the injection was stopped at the first step, with no search) |
+| "What are the charges?" / "And for senior citizens?" | "not found" (unhelpful) | **clarifying question** |
+| Late-payment penalty / minimum balance with no bank named | answered per bank, with citations | declined and asked for specifics |
+| LLM calls per question | 1.0 | 2.2 |
+
+**Bug found by this eval, then fixed and re-measured:**
+- The agent's number check first refused a correct answer (A07), because it required every number in the answer to be in the short quoted clause. The question's own date and a figure from the same page failed that test.
+- Numbers from the question and the retrieved evidence are now allowed (commit `6b4a191`). A07 then scored correct with faithfulness 1.0.
+
+**Shared weakness:** both runs got A10 wrong: Rs 1,000 instead of Rs 500 for a small/medium locker. The figure exists on the page, for large lockers, so neither citation checking nor the number check can catch it. It is a base-pipeline problem, not an agent problem.
+
+**Verdict on 12 questions:** C ties B on facts and refusals and handles vague questions better, at about 2.2× the LLM calls. This is too small a sample for strong claims; a single question changes the totals.
+
 ### Still to run, to finish the evaluation
 
 The evaluation design uses Claude Sonnet as the generator and as the judge, through the file bridge:
