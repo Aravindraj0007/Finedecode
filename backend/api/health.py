@@ -88,7 +88,9 @@ def _check_llm(deep: bool) -> dict[str, Any]:
     return result
 
 
-@router.get("/")
+# Both "/api/health" and "/api/health/" answer directly (no 307 redirect).
+@router.get("")
+@router.get("/", include_in_schema=False)
 def health_check(
     deep: bool = Query(False, description="Also make a 1-token LLM call (slower, costs a request)."),
 ) -> JSONResponse:

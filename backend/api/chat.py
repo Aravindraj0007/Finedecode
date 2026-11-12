@@ -7,6 +7,7 @@ import base64
 import binascii
 import logging
 import time
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -28,6 +29,14 @@ from config import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# User-facing messages. Internal details are logged, never returned.
+TIMEOUT_DETAIL = "This is taking longer than usual. Please try again in a minute."
+LANGUAGE_DETAIL = "Hindi/Tamil translation is unavailable right now. Please try again, or ask in English."
+FAILURE_DETAIL = "Something went wrong while answering. Please try again."
+SPEECH_DETAIL = "Spoken audio is unavailable right now. Please try again."
+TRANSLATION_FAILED_WARNING = "Translation is unavailable right now, so this answer is in English."
+SPEECH_FAILED_WARNING = "Spoken audio is unavailable right now, so this answer has no audio."
 
 
 class ChatQueryRequest(BaseModel):
@@ -79,6 +88,9 @@ class ChatQueryResponse(BaseModel):
     query_type: str | None = None
     no_results: bool = False
     warning: str | None = None
+    # The English text actually searched: the voice transcript, or the
+    # translation of a Hindi/Tamil question.
+    understood_question: str | None = None
     needs_language_selection: bool = False
     pending_english_text: str | None = None
     audio_base64: str | None = None
@@ -92,6 +104,21 @@ class ChatQueryResponse(BaseModel):
     needs_clarification: bool = False
     clarifying_question: str | None = None
     agent_trace: list[dict] | None = None
+
+
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    language: Literal["en-IN", "hi-IN", "ta-IN"]
+
+
+class SpeechResponse(BaseModel):
+    audio_base64: str
+    audio_content_type: str = "audio/wav"
+
+
+def _add_warning(result: dict, warning: str) -> None:
+    """Append a warning to any warning the answer already has."""
+    result["warning"] = f"{result['warning']} {warning}" if result.get("warning") else warning
 
 
 def _elapsed_ms(started: float) -> float:
@@ -170,7 +197,14 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
 
     localisation_started = time.perf_counter()
     logger.info("[translation] localizing answer language=%s", prepared.original_language)
-    localized = localize_answer(response["answer"], prepared.original_language)
+    # A checked answer is never thrown away because translation failed:
+    # the user gets it in English with a warning instead of an error.
+    answer_language = prepared.original_language
+    try:
+        localized = localize_answer(response["answer"], prepared.original_language)
+    except SarvamLanguageError as exc:
+        logger.warning("[translation] answer localisation failed: %s", exc)
+        localized, answer_language = response["answer"], "en-IN"
     timings["localisation"] = _elapsed_ms(localisation_started)
     result = {
         "answer": localized,
@@ -181,17 +215,25 @@ def _run_pipeline(request: ChatQueryRequest) -> dict:
         "query_type": query_type,
         "no_results": response.get("no_results", False),
         "warning": response.get("warning"),
+        "understood_question": prepared.english_text,
         "timings_ms": timings,
         "needs_clarification": response.get("needs_clarification", False),
         # The answer IS the question; use the localised copy.
         "clarifying_question": localized if response.get("needs_clarification") else None,
         "agent_trace": response.get("agent_trace"),
     }
+    if answer_language != prepared.original_language:
+        _add_warning(result, TRANSLATION_FAILED_WARNING)
     if request.include_audio_response:
         speech_started = time.perf_counter()
         logger.info("[translation] generating spoken response")
-        result["audio_base64"] = base64.b64encode(text_to_speech(localized, prepared.original_language)).decode("ascii")
-        result["audio_content_type"] = "audio/wav"
+        try:
+            audio = text_to_speech(localized, answer_language)
+            result["audio_base64"] = base64.b64encode(audio).decode("ascii")
+            result["audio_content_type"] = "audio/wav"
+        except SarvamLanguageError as exc:
+            logger.warning("[translation] speech generation failed: %s", exc)
+            _add_warning(result, SPEECH_FAILED_WARNING)
         timings["speech"] = _elapsed_ms(speech_started)
     timings["total"] = _elapsed_ms(started)
     result["llm_usage"] = get_request_usage()
@@ -211,18 +253,32 @@ async def chat_query(request: ChatQueryRequest) -> ChatQueryResponse:
         return ChatQueryResponse.model_validate(result)
     except asyncio.TimeoutError as exc:
         logger.error("[chat] pipeline timed out after %ss", settings.PIPELINE_TIMEOUT_SECONDS)
-        raise HTTPException(status_code=504, detail="The request timed out. Please retry.") from exc
+        raise HTTPException(status_code=504, detail=TIMEOUT_DETAIL) from exc
     except LanguageDetectionError as exc:
+        # Typed or spoken: ask which language, then the client resends
+        # {query, language} or {confirmed_english_text, language}.
         return ChatQueryResponse(
             answer=LANGUAGE_PROMPT,
             needs_language_selection=True,
             pending_english_text=exc.english_text,
+            understood_question=exc.english_text,
         )
     except SarvamLanguageError as exc:
         logger.warning("[translation] Sarvam failure: %s", exc)
-        raise HTTPException(status_code=502, detail="The language service is unavailable. Please retry.") from exc
+        raise HTTPException(status_code=502, detail=LANGUAGE_DETAIL) from exc
     except HTTPException:
         raise
     except Exception as exc:
         logger.exception("[chat] pipeline failure")
-        raise HTTPException(status_code=503, detail="FinDecode could not complete the request. Please retry.") from exc
+        raise HTTPException(status_code=503, detail=FAILURE_DETAIL) from exc
+
+
+@router.post("/speech", response_model=SpeechResponse)
+async def chat_speech(request: SpeechRequest) -> SpeechResponse:
+    """Read an answer aloud on demand (Sarvam Bulbul); WAV audio as base64."""
+    try:
+        audio = await asyncio.to_thread(text_to_speech, request.text, request.language)
+    except Exception as exc:
+        logger.warning("[speech] generation failed: %s", exc)
+        raise HTTPException(status_code=502, detail=SPEECH_DETAIL) from exc
+    return SpeechResponse(audio_base64=base64.b64encode(audio).decode("ascii"))
