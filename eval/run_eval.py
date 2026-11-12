@@ -33,6 +33,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from backend.retrieval.context import display_page  # noqa: E402
 from config import settings  # noqa: E402
 from eval.verify_gold import load_questions, normalise  # noqa: E402
 
@@ -192,7 +193,9 @@ def judge_record(question: dict, record: dict) -> dict:
         # an acceptable non-answer, so it counts as declining there.
         return {"correctness": "clarified", "faithfulness": None, "refused": True, "reason": "asked a clarifying question"}
     if question["type"] == "answerable":
-        evidence = "\n---\n".join(f"[{s['institution']}, {s['document_name']}, p{s['page']}] {s['parent_text'][:1500]}"
+        # Stored pages are 0-based; show the judge the 1-based page the citations use.
+        evidence = "\n---\n".join(f"[{s['institution']}, {s['document_name']}, p{display_page(s['page'])}] "
+                                  f"{s['parent_text'][:1500]}"
                                   for s in record["sources"]) or "(nothing retrieved)"
         return _judge(ANSWER_JUDGE.format(question=question["question"], reference=question["reference_answer"],
                                           answer=_answer_text(record), evidence=evidence[:9000]))

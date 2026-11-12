@@ -39,6 +39,9 @@ MIN_VOICE_LANGUAGE_CONFIDENCE = 0.70
 # usually want the answer in that language. Below 0.20 we ask.
 MIN_INDIC_LETTER_SHARE = 0.20
 
+# The value in .env.example, i.e. "not configured".
+PLACEHOLDER_KEY = "your_sarvam_api_key_here"
+
 _TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
 _HINDI_RE = re.compile(r"[\u0900-\u097F]")
 _LATIN_RE = re.compile(r"[A-Za-z]")
@@ -76,13 +79,14 @@ def _get_client() -> Any:
     if _client is None:
         with _client_lock:
             if _client is None:
-                if not settings.SARVAM_API_KEY.strip():
+                key = settings.SARVAM_API_KEY.strip()
+                if not key or key == PLACEHOLDER_KEY:
                     raise SarvamLanguageError(
                         "Sarvam AI is not configured. Set SARVAM_API_KEY in the local .env file."
                     )
                 from sarvamai import SarvamAI
 
-                _client = SarvamAI(api_subscription_key=settings.SARVAM_API_KEY)
+                _client = SarvamAI(api_subscription_key=key)
     return _client
 
 

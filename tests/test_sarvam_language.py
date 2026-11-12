@@ -95,5 +95,17 @@ class SarvamLanguageTests(unittest.TestCase):
         self.assertEqual(error.exception.english_text, "What is the minimum balance?")
 
 
+class SarvamConfigurationTests(unittest.TestCase):
+    def test_placeholder_key_counts_as_not_configured(self):
+        from unittest.mock import patch
+
+        from config import settings
+
+        with patch.object(sarvam, "_client", None), \
+                patch.object(settings, "SARVAM_API_KEY", sarvam.PLACEHOLDER_KEY), \
+                self.assertRaises(sarvam.SarvamLanguageError):
+            sarvam._get_client()
+
+
 if __name__ == "__main__":
     unittest.main()
