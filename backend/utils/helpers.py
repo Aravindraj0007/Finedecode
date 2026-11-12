@@ -7,7 +7,7 @@
 #
 # Functions:
 #   - Unique ID generation
-#   - Upload filename sanitisation
+#   - Upload filename sanitisation and the stored-name format
 #
 # Dependencies:
 #   - os, re, uuid (standard library)
@@ -52,3 +52,19 @@ def sanitize_filename(filename: str, max_length: int = 100) -> str:
     stem = _UNSAFE_FILENAME_CHARS.sub("_", stem).strip("._") or "document"
     extension = _UNSAFE_FILENAME_CHARS.sub("", extension)[:10]
     return stem[: max(1, max_length - len(extension))] + extension
+
+
+# Stored upload names are "<uuid4>_<sanitised original name>".
+UPLOAD_NAME_PATTERN = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[A-Za-z0-9._-]{1,100}$"
+)
+_UPLOAD_PREFIX = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_")
+
+
+def strip_upload_prefix(document_name: str) -> str:
+    """Return an uploaded file's own name without the uuid prefix we added.
+
+    Example:
+        strip_upload_prefix("1b9d...-..._My_Statement.pdf") -> "My_Statement.pdf"
+    """
+    return _UPLOAD_PREFIX.sub("", document_name or "")
