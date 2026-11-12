@@ -27,7 +27,6 @@
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import torch
@@ -41,8 +40,8 @@ logger = logging.getLogger(__name__)
 # Module-level singleton for the embedding model.
 # Loaded once on first call to get_embedding_model().
 # ---------------------------------------------------------------------------
-_model: Optional[SentenceTransformer] = None
-_vector_dimension: Optional[int] = None
+_model: SentenceTransformer | None = None
+_vector_dimension: int | None = None
 
 
 def print_device_info() -> dict:
@@ -162,7 +161,7 @@ def get_embedding_model() -> SentenceTransformer:
         _vector_dimension,
     )
     print(f"Vector dim   : {_vector_dimension}")
-    print(f"Model loaded [OK]\n")
+    print("Model loaded [OK]\n")
 
     return _model
 

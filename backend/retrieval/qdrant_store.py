@@ -27,7 +27,6 @@
 
 import logging
 import uuid
-from typing import Optional
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
@@ -48,7 +47,7 @@ logger = logging.getLogger(__name__)
 # Module-level singleton for the Qdrant client.
 # Created once on first call to get_qdrant_client().
 # ---------------------------------------------------------------------------
-_client: Optional[QdrantClient] = None
+_client: QdrantClient | None = None
 
 
 def get_qdrant_client() -> QdrantClient:

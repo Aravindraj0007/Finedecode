@@ -25,18 +25,18 @@
 import logging
 from pathlib import Path
 
-from backend.ingestion.pdf_loader import load_pdf
+from backend.guardrails.injection import neutralise_injections
+from backend.guardrails.pii import redact_pii
 from backend.ingestion.chunker import (
-    ParentChunk,
     ChildChunk,
-    create_parent_chunks,
+    ParentChunk,
     create_child_chunks,
+    create_parent_chunks,
     validate_parent_child,
 )
 from backend.ingestion.dates import extract_effective_date
 from backend.ingestion.embedder import embed_texts, get_vector_dimension
-from backend.guardrails.injection import neutralise_injections
-from backend.guardrails.pii import redact_pii
+from backend.ingestion.pdf_loader import load_pdf
 from backend.retrieval.qdrant_store import (
     create_collection,
     delete_document_points,

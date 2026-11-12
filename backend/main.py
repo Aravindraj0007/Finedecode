@@ -36,16 +36,16 @@ from fastapi.middleware.cors import CORSMiddleware
 # -------------------------------------------------------------------------
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from config import settings
 from backend.utils.logger import configure_logging, request_id_var
+from config import settings
 
 # Configure JSON logging before the routers are imported so every backend
 # module's INFO logs reach stdout under uvicorn.
 configure_logging()
 
 from backend.api.chat import router as chat_router
-from backend.api.upload import router as upload_router
 from backend.api.health import router as health_router
+from backend.api.upload import router as upload_router
 
 logger = logging.getLogger(__name__)
 

@@ -11,11 +11,13 @@ import base64
 import contextvars
 import logging
 import re
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass
 from io import BytesIO
 from threading import Lock
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
-from typing import Any, Callable
+from typing import Any
 
 from config import settings
 

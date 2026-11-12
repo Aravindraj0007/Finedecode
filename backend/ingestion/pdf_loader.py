@@ -21,12 +21,12 @@
 # =============================================================================
 
 import logging
+import re
 from pathlib import Path
 
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_core.documents import Document
 
-import re
 
 def clean_rupee_symbol(text: str) -> str:
     """Replace the mis-encoded rupee symbols that PDF extraction produces with '₹'."""

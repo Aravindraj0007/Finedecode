@@ -1,8 +1,8 @@
 """Offline checks for Sarvam timeout handling (no network, fake SDK client)."""
 
 import time
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from backend.language import sarvam

@@ -4,8 +4,8 @@ No model is loaded and no network call is made.
 """
 
 import sys
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient

@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend.main import app
 from backend.language.sarvam import SarvamLanguageError
+from backend.main import app
 
 RESPONSE = {
     "answer": "Answer from retrieved evidence.",

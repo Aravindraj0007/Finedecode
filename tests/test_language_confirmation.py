@@ -7,8 +7,8 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend.api.chat import ChatQueryRequest, _run_pipeline
-from backend.main import app
 from backend.language.sarvam import LANGUAGE_PROMPT, LanguageDetectionError
+from backend.main import app
 
 
 class LanguageConfirmationTests(unittest.TestCase):

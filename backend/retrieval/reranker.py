@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 import torch
 from sentence_transformers import CrossEncoder
@@ -13,13 +12,13 @@ from config import settings
 
 logger = logging.getLogger(__name__)
 
-_model: Optional[CrossEncoder] = None
-_device: Optional[str] = None
+_model: CrossEncoder | None = None
+_device: str | None = None
 # Tracks whether the last load attempt failed so we skip retries in-process.
 _load_failed: bool = False
 
 
-def get_reranker_model() -> Optional[CrossEncoder]:
+def get_reranker_model() -> CrossEncoder | None:
     """Load BAAI/bge-reranker-v2-m3 once, using CUDA when it is available.
 
     Returns None (and logs the error) if the model cannot be loaded, so that

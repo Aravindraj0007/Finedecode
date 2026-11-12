@@ -60,10 +60,7 @@ explicit = true
 # Ruff: one fast tool for linting (replaces flake8 + isort + pyupgrade).
 # Rule families: E (pycodestyle errors), F (pyflakes: unused names, undefined
 # names), I (import order), B (bugbear: likely bugs), UP (pyupgrade).
-# The ignores below exist only so `ruff check` passes on the code as it is
-# today without a repo-wide reformat while other work is in flight.
-# TODO: tighten once open branches are merged: run `ruff check --fix`, then
-# drop the ignores one by one (start with F541, UP015, I001, UP045).
+# Each remaining ignore has a reason next to it.
 # -----------------------------------------------------------------------------
 [tool.ruff]
 target-version = "py310"
@@ -73,20 +70,14 @@ extend-exclude = ["frontend", "models", "qdrant_db", "data", ".eval"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 ignore = [
-    "E501",   # line too long: 26 hits; formatter-level concern, not a bug
-    "E402",   # import not at top: scripts/main.py set sys.path / load .env first on purpose
-    "I001",   # unsorted imports: 25 hits, auto-fixable later
-    "F541",   # f-string without placeholders: harmless, auto-fixable later
-    "UP033",  # lru_cache(maxsize=None) -> cache: cosmetic
-    "UP035",  # deprecated typing import: cosmetic
-    "UP045",  # Optional[X] -> X | None: 37 hits, cosmetic
+    "E501",   # line too long: formatter-level concern, not a bug
+    "E402",   # import not at top: scripts/main.py set sys.path / configure logging first on purpose
     "B905",   # zip() without strict=: review each call before enabling
     "B008",   # call in default arg: FastAPI's File()/Depends() idiom, keep ignored
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Known findings in existing code, kept visible here rather than silenced inline.
-# TODO: fix in the owning branch and remove each entry.
+# Kept visible here rather than silenced inline.
 "backend/language/sarvam.py" = ["B023"]             # lambda called within the same loop iteration: false positive
 
 [tool.pytest.ini_options]

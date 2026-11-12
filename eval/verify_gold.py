@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -25,7 +25,7 @@ def normalise(text: str) -> str:
     return re.sub(r"[^0-9a-z]+", "", text.lower())
 
 
-@lru_cache(maxsize=None)
+@cache
 def page_texts(document_name: str) -> list[str]:
     matches = list(RAW_DIR.rglob(document_name))
     if len(matches) != 1:

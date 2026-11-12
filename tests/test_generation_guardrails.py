@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 from backend.generation import answer
 from backend.generation.answer import run_response
-from backend.retrieval.context import build_context
 from backend.generation.prompts import build_prompt
+from backend.retrieval.context import build_context
 from config import settings
 
 PARENT_TEXT = "SBI requires a minimum balance of Rs. 1,000 in this savings account."

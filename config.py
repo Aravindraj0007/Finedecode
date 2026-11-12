@@ -12,7 +12,6 @@
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 # ---------------------------------------------------------------------------
 # Folder-Name → Short-Code Mapping
 # ---------------------------------------------------------------------------
