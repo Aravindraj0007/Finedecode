@@ -8,11 +8,13 @@
 # Functions:
 #   - Unique ID generation
 #   - Upload filename sanitisation and the stored-name format
+#   - Privacy-safe query fingerprints for logs
 #
 # Dependencies:
 #   - os, re, uuid (standard library)
 # =============================================================================
 
+import hashlib
 import os
 import re
 import uuid
@@ -68,3 +70,16 @@ def strip_upload_prefix(document_name: str) -> str:
         strip_upload_prefix("1b9d...-..._My_Statement.pdf") -> "My_Statement.pdf"
     """
     return _UPLOAD_PREFIX.sub("", document_name or "")
+
+
+def query_fingerprint(text: str) -> str:
+    """Describe a user question for INFO logs without its content.
+
+    The length and a short SHA-1 prefix are enough to follow one question
+    through the logs (same text, same hash) without storing what was asked.
+
+    Example:
+        query_fingerprint("What is the SBI minimum balance?") -> "len=32 sha1=1b4951f0"
+    """
+    text = text or ""
+    return f"len={len(text)} sha1={hashlib.sha1(text.encode('utf-8')).hexdigest()[:8]}"

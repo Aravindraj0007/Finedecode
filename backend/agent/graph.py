@@ -33,6 +33,7 @@ from backend.generation import answer, llm_client
 from backend.generation.prompts import DEFAULT_DISCLAIMER, QUERY_ONLY, QUERY_WITH_DOCUMENT, neutralise_document_tags
 from backend.retrieval import search
 from backend.retrieval.institutions import detect_institutions
+from backend.utils.helpers import query_fingerprint
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -79,7 +80,12 @@ class AgentState(TypedDict, total=False):
 # Helpers
 # --------------------------------------------------------------------------
 def _trace(node: str, started: float, decision: str) -> list[dict]:
-    """One trace entry, returned as a list so the operator.add reducer appends it."""
+    """One trace entry, returned as a list so the operator.add reducer appends it.
+
+    The trace is returned to the client and logged at INFO, so `decision` is a
+    short category and never contains the user's question or its rewrite
+    (those are logged at DEBUG only).
+    """
     duration_ms = round((time.perf_counter() - started) * 1000, 1)
     logger.info("[agent] %s: %s (%.1f ms)", node, decision, duration_ms)
     return [{"node": node, "decision": decision, "duration_ms": duration_ms}]
@@ -95,15 +101,17 @@ def _ask_json(system: str, user: str) -> dict[str, Any]:
 
 
 def _safe_search_query(original: str, candidate: Any) -> str:
-    """Use the LLM's search query unless it is empty or drops a named bank.
+    """Use the LLM's search query unless it is empty or changes the banks named.
 
     Retrieval filters on the banks named in the search text, so a rewrite that
-    loses "SBI" would silently widen the search to every bank.
+    loses "SBI" would silently widen the search to every bank, and one that
+    adds a bank would narrow it to a bank the user never asked about. The sets
+    of detected institutions must therefore be equal.
     """
     if not isinstance(candidate, str) or not candidate.strip():
         return original
-    if not set(detect_institutions(original)) <= set(detect_institutions(candidate)):
-        logger.info("[agent] rewritten query dropped a bank name; using the original")
+    if set(detect_institutions(original)) != set(detect_institutions(candidate)):
+        logger.info("[agent] rewritten query changed the banks named; using the original")
         return original
     return candidate.strip()
 
@@ -194,8 +202,11 @@ def analyse_query(state: AgentState) -> dict:
                 "trace": _trace("analyse_query", started, "needs_clarification")}
 
     search_query = _safe_search_query(query, result.get("search_query"))
+    logger.debug("[agent] search query: %r", search_query)
+    logger.info("[agent] search query %s", query_fingerprint(search_query))
+    decision = "proceed: rewritten query" if search_query != query else "proceed: original query"
     return {"search_query": search_query, "llm_calls": 1,
-            "trace": _trace("analyse_query", started, f"proceed: {search_query!r}")}
+            "trace": _trace("analyse_query", started, decision)}
 
 
 def retrieve(state: AgentState) -> dict:
@@ -246,7 +257,8 @@ def rewrite_query(state: AgentState) -> dict:
     except Exception as exc:  # noqa: BLE001
         logger.warning("[agent] rewrite_query failed (%s); keeping the current evidence", exc)
         new = old
-    decision = f"retry with {new!r}" if new != old else "no new query; keep evidence"
+    logger.debug("[agent] rewritten search query: %r", new)
+    decision = "retry with rewritten query" if new != old else "no new query; keep evidence"
     return {"search_query": new, "query_changed": new != old, "retries": state.get("retries", 0) + 1,
             "llm_calls": 1, "trace": _trace("rewrite_query", started, decision)}
 

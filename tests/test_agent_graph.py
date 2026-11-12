@@ -202,6 +202,21 @@ class AgentNodeTests(unittest.TestCase):
         self.assertEqual(graph._safe_search_query(QUERY, SEARCH), SEARCH)
         self.assertEqual(graph._safe_search_query(QUERY, "  "), QUERY)
 
+    def test_rewrite_that_adds_a_bank_name_is_ignored(self):
+        self.assertEqual(graph._safe_search_query(QUERY, SEARCH + " HDFC"), QUERY)
+        self.assertEqual(graph._safe_search_query("savings account charges", "SBI savings account charges"),
+                         "savings account charges")
+
+    def test_trace_and_info_logs_never_contain_the_query_text(self):
+        with patch(LLM, return_value=json.dumps(proceed())), \
+                self.assertLogs("backend.agent.graph", level="INFO") as logs:
+            update = graph.analyse_query({"query": QUERY, "query_type": "query_only"})
+        self.assertEqual(update["trace"][0]["decision"], "proceed: rewritten query")
+        self.assertEqual(set(update["trace"][0]), {"node", "decision", "duration_ms"})
+        for line in logs.output:
+            self.assertNotIn("monthly average balance", line)
+            self.assertNotIn("MAB", line)
+
     def test_grading_uses_rerank_score_threshold(self):
         with patch.object(settings, "AGENT_WEAK_EVIDENCE_SCORE", 0.2):
             weak = graph.grade_evidence({"context": context(0.1), "search_query": SEARCH})

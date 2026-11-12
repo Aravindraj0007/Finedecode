@@ -26,6 +26,7 @@ from backend.retrieval.filters import build_filter
 from backend.retrieval.institutions import detect_institutions
 from backend.retrieval.qdrant_store import search_vectors
 from backend.retrieval.reranker import rerank_results
+from backend.utils.helpers import query_fingerprint
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -128,8 +129,9 @@ def run_retrieval(
     detected = detect_institutions(query)
     # An uploaded document is already the scope; a bank named in it is not a filter.
     institutions = [] if document_name else institutions_to_search(detected)
-    logger.info("[retrieval] collection=%s detected=%s institutions_filter=%s",
-                collection_name, detected, institutions or None)
+    # The question itself is not logged at INFO (privacy); see query_fingerprint.
+    logger.info("[retrieval] query %s collection=%s detected=%s institutions_filter=%s",
+                query_fingerprint(query), collection_name, detected, institutions or None)
 
     hits, used_fallback = search_chunks(
         query,
