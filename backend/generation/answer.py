@@ -33,6 +33,8 @@ logger = logging.getLogger(__name__)
 NO_RESULTS_ANSWER = "I couldn't find relevant information in the available documents. Please try rephrasing your question or check the official bank document."
 UNVERIFIED_ANSWER = "I couldn't produce a verified answer from the documents. Please try rephrasing your question or check the official bank document."
 LLM_DOWN_ANSWER = "I couldn't generate an answer right now. These are the closest matching clauses from a search of the documents; they are unverified and may not answer your question."
+LLM_RATE_LIMIT_WARNING = ("The answer service has reached its usage limit for now. These are unverified "
+                          "search results; please try again later.")
 LLM_DOWN_WARNING = "The answer service is temporarily unavailable. The clauses below are unverified search results, not a checked answer."
 
 # Fallback for when the model omits "answer_found": phrases that mean
@@ -230,6 +232,10 @@ def run_response(query: str, context: dict, query_type: str = QUERY_ONLY) -> dic
     logger.info("[generation] building cited response from %d sources", len(context_sources))
     try:
         raw = llm_client.generate_response(messages=build_prompt(query=query, context=context, query_type=query_type))
+    except llm_client.LLMRateLimitError:
+        logger.error("[generation] LLM usage limit reached; returning unverified search results")
+        return _result(LLM_DOWN_ANSWER, _search_result_citations(context_sources),
+                       no_results=False, warning=LLM_RATE_LIMIT_WARNING)
     except Exception:
         # Degraded mode: the search results are still useful, but they were
         # never checked against the question, so label them as unverified.
