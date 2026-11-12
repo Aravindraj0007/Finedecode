@@ -55,8 +55,8 @@ Unanswerable topics were confirmed absent by searching all 881 pages.
 | doc_mrr@5 / page_mrr@5 | reciprocal rank of the first such source |
 | bank_precision@5 | share of the 5 sources that come from the bank the question asks about |
 | answer_correct | judge vs. reference answer: correct = 1, partial = 0.5, otherwise 0 |
-| faithfulness | judge: fraction of the answer's claims supported by the *retrieved evidence*. Excludes refusals and evidence-dump fallbacks |
-| fallback_rate | answers where the pipeline returned raw clauses instead of an LLM answer |
+| faithfulness | judge: fraction of the answer's claims supported by the *retrieved evidence*. Excludes refusals and LLM-down fallbacks |
+| fallback_rate | answers where the LLM was unavailable and the pipeline showed unverified search results instead (`answer.LLM_DOWN_ANSWER` / `LLM_DOWN_WARNING`) |
 | cite_doc/page_precision | share of shown citations that point at the gold document/page |
 | refusal_rate | unanswerable/advice/injection questions that were declined (higher is better) |
 | false_refusal_rate | answerable questions that were declined (lower is better) |

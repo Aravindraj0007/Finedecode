@@ -10,7 +10,7 @@ thin wrapper; the raw command is shown next to it so nothing depends on `make`.
 | [uv](https://docs.astral.sh/uv/) | Python env + dependencies | One tool for the venv, Python 3.10 and a cross-platform lockfile (`uv.lock`); much faster than pip. |
 | `pyproject.toml` | the dependency list | Single source of truth. `uv.lock` pins every transitive version; `requirements.txt` is *generated* from it for pip users. |
 | ruff | Python lint | One fast tool replacing flake8 + isort + pyupgrade; configured in `pyproject.toml`. |
-| pytest | Python tests | Runs the existing `unittest` tests; 110 tests, no network, no models. |
+| pytest | Python tests | Runs the `unittest` tests; 166 tests, no network, no models. |
 | oxlint + vite | web UI lint/build | Already the frontend's tools (`frontend/package.json`). |
 | Docker / compose | packaging | Reproducible CPU image; models and index stay outside it. |
 | GitHub Actions | CI | Runs lint + tests + frontend build on every push/PR (`.github/workflows/ci.yml`). |
@@ -48,7 +48,7 @@ PowerShell instead of the `NAME=value cmd` prefix).
 | `make run-web` | `cd frontend && npm run dev` (http://localhost:5173) |
 | `make corpus` | `uv run python scripts/build_raw_pdfs.py` |
 | `make verify-gold` | `uv run python eval/verify_gold.py` |
-| `make ingest` | `uv run python scripts/ingest_all.py` (indexes `data/raw` into `QDRANT_PATH`) |
+| `make ingest` | `uv run python scripts/ingest_all.py` (indexes `data/raw` into `QDRANT_PATH`; add `--recreate` to delete the bank collection first, e.g. after changing the embedder or chunking) |
 | `make eval RUN=name` | see [Evaluation](#evaluation) |
 | `make docker-build` | `docker compose build` |
 
@@ -58,12 +58,10 @@ download into a failure instead of a multi-GB download.
 
 ### Lint policy
 
-`ruff check` runs rules E, F, I, B and UP and passes on the current code. Rules
-that fire widely on existing code are listed under `ignore` in `pyproject.toml`
-with a reason each, and the handful of real findings (unused variables/imports,
-one ambiguous name) are listed under `per-file-ignores`. **TODO:** once the
-open feature branches are merged, run `uv run ruff check --fix`, fix the
-per-file findings and remove the ignores one at a time.
+`ruff check` runs rules E, F, I, B and UP and passes on the current code. The
+few ignored rules (long lines, deliberate late imports, `zip()` without
+`strict=`, FastAPI's `File()` defaults, one false positive in
+`backend/language/sarvam.py`) are listed in `pyproject.toml` with a reason each.
 
 `ruff format --check` would reformat 54 files today, so it is not part of CI;
 enabling it is a single "format everything" commit to do when no branches are
@@ -106,6 +104,7 @@ Defaults are in `config.py`; the template is `.env.example`.
 | Group | Variables |
 |---|---|
 | LLM (OpenAI-compatible, Groq by default) | `LLM_API_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL_NAME`, `LLM_TEMPERATURE`, `LLM_MAX_TOKENS`, `LLM_TIMEOUT_SECONDS`, `LLM_JSON_MODE`, optional `MIN_RERANK_SCORE` |
+| Agent ([AGENT.md](AGENT.md)) | `AGENT_MODE`, `AGENT_WEAK_EVIDENCE_SCORE`, `AGENT_LLM_VERIFY` |
 | Sarvam (translation / speech) | `SARVAM_API_KEY`, `SARVAM_TIMEOUT_SECONDS` |
 | Models | `EMBEDDING_MODEL_NAME`, `EMBEDDING_DEVICE`, `EMBEDDING_CACHE_DIR`, `EMBEDDING_BATCH_SIZE`, `RERANKER_MODEL_NAME`, `RERANKER_DEVICE`, `RERANKER_CACHE_DIR`, `RERANKER_BATCH_SIZE` |
 | Chunking | `PARENT_CHUNK_SIZE`, `PARENT_CHUNK_OVERLAP`, `CHILD_CHUNK_SIZE`, `CHILD_CHUNK_OVERLAP` |
@@ -165,4 +164,4 @@ which is why CI does not run it.
 - **backend:** uv (cached on `uv.lock`) installs Python 3.10 and the locked
   dependencies with CPU torch (`uv sync --locked` also fails if the lockfile is
   stale), then `ruff check .` and `pytest` with `HF_HUB_OFFLINE=1`.
-- **frontend:** Node 20, `npm ci`, `npm run lint`, `npm run build`.
+- **frontend:** Node 22, `npm ci`, `npm run lint`, `npm test`, `npm run build`.
