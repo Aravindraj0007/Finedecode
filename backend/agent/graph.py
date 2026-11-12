@@ -117,6 +117,34 @@ def _content_words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 3 and w not in _STOPWORDS}
 
 
+# A number as written in an answer or clause: 1000, 1,000, 7.60, 01.04 ...
+# Currency signs, "%" and units ("days") are ignored: only the digits must match.
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers(text: str) -> set[str]:
+    """Numbers in text, normalised so "Rs. 1,000.00", "₹1000" and "1000" are equal."""
+    found = set()
+    for raw in _NUMBER.findall(text or ""):
+        number = raw.replace(",", "")
+        if "." in number:
+            number = number.rstrip("0").rstrip(".")
+        found.add(number)
+    return found
+
+
+def missing_numbers(answer_text: str, clauses: list[str]) -> list[str]:
+    """Numbers in the answer that appear in none of the cited clauses (sorted).
+
+    Deterministic, no LLM: a fee, rate, limit or period in the answer must be
+    copied from the evidence it cites. An empty list means the check passed.
+    """
+    cited: set[str] = set()
+    for clause in clauses:
+        cited |= _numbers(clause)
+    return sorted(_numbers(answer_text) - cited)
+
+
 def _base_response(answer: str, no_results: bool) -> dict:
     """Same keys as run_response results, for answers the agent makes itself."""
     return {
@@ -126,6 +154,12 @@ def _base_response(answer: str, no_results: bool) -> dict:
         "model": settings.LLM_MODEL_NAME,
         "no_results": no_results,
     }
+
+
+def _refusal(response: dict) -> dict:
+    """The "couldn't verify" answer that replaces an unsupported one."""
+    return {**_base_response(NOT_VERIFIED_ANSWER, no_results=True),
+            "disclaimer": response.get("disclaimer", DEFAULT_DISCLAIMER)}
 
 
 # --------------------------------------------------------------------------
@@ -234,9 +268,12 @@ def generate(state: AgentState) -> dict:
 
 
 def verify_answer(state: AgentState) -> dict:
-    """Claim-level check of the answer against the retrieved evidence.
+    """Check the answer against its evidence: numbers first, then the LLM verifier.
 
-    Rule (kept deliberately simple):
+    1. Deterministic number check (no LLM): every number in the answer
+       (amount, rate, limit, period) must appear in the cited clauses. A
+       missing number counts as an unsupported main claim -> refusal.
+    2. LLM verifier, only if step 1 passed and AGENT_LLM_VERIFY is on:
     - main point unsupported (supported=false) -> replace with a "couldn't
       verify" refusal and no citations;
     - main point supported but some details not -> keep the answer and
@@ -249,6 +286,13 @@ def verify_answer(state: AgentState) -> dict:
     response = state["response"]
     if response.get("no_results") or response.get("warning") or not response.get("citations"):
         return {"trace": _trace("verify_answer", started, "skipped")}
+
+    missing = missing_numbers(response["answer"], [c["clause_text"] for c in response["citations"]])
+    if missing:
+        return {"response": _refusal(response),
+                "trace": _trace("verify_answer", started, f"numbers not in cited clauses {missing}; refused")}
+    if not settings.AGENT_LLM_VERIFY:
+        return {"trace": _trace("verify_answer", started, "numbers ok; LLM verifier off")}
 
     clauses = "\n".join(f"- {c['clause_text']}" for c in response["citations"])
     user = prompts.VERIFY_USER.format(
@@ -268,9 +312,7 @@ def verify_answer(state: AgentState) -> dict:
 
     claims = [str(c).strip() for c in result.get("unsupported_claims") or [] if str(c).strip()]
     if not supported:
-        refused = {**_base_response(NOT_VERIFIED_ANSWER, no_results=True),
-                   "disclaimer": response.get("disclaimer", DEFAULT_DISCLAIMER)}
-        return {"response": refused, "llm_calls": 1,
+        return {"response": _refusal(response), "llm_calls": 1,
                 "trace": _trace("verify_answer", started, f"main claim unsupported; refused ({len(claims)} claims)")}
     if claims:
         flagged = {**response, "warning": PARTLY_VERIFIED_WARNING + "; ".join(claims)}

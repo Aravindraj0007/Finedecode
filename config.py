@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     # triggers one query rewrite + retry. Not a refusal threshold (that is
     # MIN_RERANK_SCORE). Starting value; calibrate on eval data.
     AGENT_WEAK_EVIDENCE_SCORE: float = 0.2
+    # Agent only: after the deterministic number check passes, also ask the
+    # LLM verifier. Turn off to measure in the eval whether it adds value.
+    AGENT_LLM_VERIFY: bool = True
 
     # -------------------------------------------------------------------------
     # Sarvam AI Configuration (translation, speech-to-text, text-to-speech)

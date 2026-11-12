@@ -215,6 +215,37 @@ class AgentNodeTests(unittest.TestCase):
         self.assertFalse(graph.grade_evidence({"context": unrelated, "search_query": SEARCH})["evidence_ok"])
         self.assertFalse(graph.grade_evidence({"context": {"sources": []}, "search_query": SEARCH})["evidence_ok"])
 
+    def test_numbers_match_regardless_of_currency_sign_and_commas(self):
+        self.assertEqual(graph.missing_numbers("The fee is ₹1,000.", ["A charge of Rs. 1000 applies."]), [])
+        self.assertEqual(graph.missing_numbers("Rate: 7.60% p.a.", ["interest of 7.60 % per annum"]), [])
+        self.assertEqual(graph.missing_numbers("Rate: 7.6%", ["interest of 7.60%"]), [])
+        self.assertEqual(graph.missing_numbers("Report within 30 days.", ["within 30 days of the transaction"]), [])
+
+    def test_numbers_missing_from_the_cited_clauses_are_reported(self):
+        self.assertEqual(graph.missing_numbers("The fee is ₹10,000.", ["A charge of Rs. 1000 applies."]), ["10000"])
+        self.assertEqual(graph.missing_numbers("Rate: 7.65%", ["interest of 7.60%"]), ["7.65"])
+        self.assertEqual(graph.missing_numbers("Report within 3 days.", ["within 30 days"]), ["3"])
+        self.assertEqual(graph.missing_numbers("No numbers here.", []), [])
+
+    def test_unsupported_number_is_refused_without_an_llm_call(self):
+        wrong = {**ANSWER, "answer": "SBI requires a monthly average balance of Rs 5000."}
+        state = {"query": QUERY, "response": wrong, "context": context(0.9)}
+        with patch(LLM) as llm_call:
+            update = graph.verify_answer(state)
+        llm_call.assert_not_called()
+        self.assertEqual(update["response"]["answer"], graph.NOT_VERIFIED_ANSWER)
+        self.assertTrue(update["response"]["no_results"])
+        self.assertIn("['5000']", update["trace"][0]["decision"])
+        self.assertNotIn("llm_calls", update)
+
+    def test_llm_verifier_can_be_switched_off(self):
+        state = {"query": QUERY, "response": ANSWER, "context": context(0.9)}
+        with patch.object(settings, "AGENT_LLM_VERIFY", False), patch(LLM) as llm_call:
+            update = graph.verify_answer(state)
+        llm_call.assert_not_called()
+        self.assertNotIn("response", update)  # answer kept
+        self.assertIn("LLM verifier off", update["trace"][0]["decision"])
+
     def test_verifier_failure_keeps_the_cited_answer(self):
         state = {"query": QUERY, "response": ANSWER, "context": context(0.9)}
         with patch(LLM, side_effect=RuntimeError("LLM down")):

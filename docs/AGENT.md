@@ -23,7 +23,7 @@ flowchart TD
     G -- "weak, retry used" --> GEN
     RW -- new query --> RET
     RW -- "no new query" --> GEN
-    GEN --> V[verify_answer<br/>LLM, skipped for refusals]
+    GEN --> V[verify_answer<br/>number check, then LLM;<br/>skipped for refusals]
     V --> END
 ```
 
@@ -49,14 +49,26 @@ dict as `run_response` plus:
 | `grade_evidence` | Evidence is weak if there are no sources, or the top rerank score is below `AGENT_WEAK_EVIDENCE_SCORE` (default 0.2). If there are no rerank scores (reranker off), it is weak when no content word of the query appears in the retrieved text. | no |
 | `rewrite_query` | Writes one alternative query in different terms, such as the formal wording in bank policies ("non-maintenance charges"). It runs **at most once**. | 1 call |
 | `generate` | `answer.run_response(original_query, context, query_type)`: JSON answer with `answer_found`, citations checked word-for-word against the retrieved text, and the existing refusal paths. | 1 call |
-| `verify_answer` | Checks the answer against the cited clauses and the retrieved evidence. Returns `{supported, unsupported_claims}`. | 1 call |
+| `verify_answer` | First a deterministic number check (every number in the answer must appear in the cited clauses). If that passes and `AGENT_LLM_VERIFY=true` (default), an LLM checks the answer against the cited clauses and the retrieved evidence and returns `{supported, unsupported_claims}`. | 0 or 1 call |
 
 ### Verification rule
 
 `run_response` already guarantees that each **cited clause** appears in the
 retrieved text. It does not guarantee that the **answer sentence** says what
 those clauses say: a wrong number or an added condition can sit next to a
-valid citation. The verifier covers that gap with one simple rule:
+valid citation. Verification covers that gap in two steps.
+
+**1. Number check (deterministic, no LLM).** Every number in the answer
+(amounts, rates, limits, periods) must appear in the text of the clauses it
+cites. Numbers are compared after normalisation: commas and trailing decimal
+zeros are dropped and currency signs, `%` and units are ignored, so "₹1,000"
+matches "Rs. 1000", "7.6%" matches "7.60 %" and "30 days" matches "30". A
+number not found counts as an unsupported main claim: the answer is refused
+(below) without an LLM call, and the trace records the missing numbers. This
+catches the costliest error, a wrong figure about money, for free.
+
+**2. LLM verifier** (only if step 1 passed; set `AGENT_LLM_VERIFY=false` to
+skip it and measure in the eval whether it adds value):
 
 - **Main point unsupported** (`supported: false`): the answer is replaced with
   "I couldn't verify an answer to this against the documents...", with no
