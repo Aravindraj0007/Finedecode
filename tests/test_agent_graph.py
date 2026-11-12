@@ -247,6 +247,17 @@ class AgentNodeTests(unittest.TestCase):
     def test_numbers_missing_from_the_cited_clauses_are_reported(self):
         self.assertEqual(graph.missing_numbers("The fee is ₹10,000.", ["A charge of Rs. 1000 applies."]), ["10000"])
         self.assertEqual(graph.missing_numbers("Rate: 7.65%", ["interest of 7.60%"]), ["7.65"])
+
+    def test_numbers_from_the_question_and_retrieved_evidence_are_allowed(self):
+        # Regression from eval question A07: the answer repeated the question's date and
+        # added "first 5 free" from the same page; the old check refused a correct answer.
+        answer = "From 1 February 2025, SBI charges Rs 21 + GST after the first 5 free transactions."
+        clause = ["Charges for Financial transactions (cash withdrawal) beyond the free limits: Rs 21 + GST"]
+        question = "From 1 February 2025, what does SBI charge at another bank's ATM beyond the free limit?"
+        evidence = ["Savings accounts get 5 free transactions a month at other bank ATMs."]
+        self.assertEqual(graph.missing_numbers(answer, clause, question=question, evidence=evidence), [])
+        # An invented figure is still caught.
+        self.assertEqual(graph.missing_numbers("Rs 25 + GST", clause, question=question, evidence=evidence), ["25"])
         self.assertEqual(graph.missing_numbers("Report within 3 days.", ["within 30 days"]), ["3"])
         self.assertEqual(graph.missing_numbers("No numbers here.", []), [])
 

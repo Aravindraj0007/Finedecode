@@ -143,16 +143,22 @@ def _numbers(text: str) -> set[str]:
     return found
 
 
-def missing_numbers(answer_text: str, clauses: list[str]) -> list[str]:
-    """Numbers in the answer that appear in none of the cited clauses (sorted).
+def missing_numbers(answer_text: str, clauses: list[str], question: str = "",
+                    evidence: list[str] | None = None) -> list[str]:
+    """Numbers in the answer found nowhere in the question or the evidence (sorted).
 
-    Deterministic, no LLM: a fee, rate, limit or period in the answer must be
-    copied from the evidence it cites. An empty list means the check passed.
+    Deterministic, no LLM: a fee, rate, limit or period in the answer must come
+    from the retrieved evidence. Numbers the user wrote in the question (e.g. a
+    date like "1 February 2025") are allowed too. The retrieved evidence counts,
+    not only the quoted clauses: answers often add a figure from the same page
+    ("first 5 transactions free") that the short quote leaves out. An empty
+    list means the check passed. It still catches invented figures; it cannot
+    catch a real figure attached to the wrong item (eval question A10).
     """
-    cited: set[str] = set()
-    for clause in clauses:
-        cited |= _numbers(clause)
-    return sorted(_numbers(answer_text) - cited)
+    allowed = _numbers(question)
+    for text in [*clauses, *(evidence or [])]:
+        allowed |= _numbers(text)
+    return sorted(_numbers(answer_text) - allowed)
 
 
 def _partly_verified_warning(claims: list[str]) -> str:
@@ -293,8 +299,9 @@ def verify_answer(state: AgentState) -> dict:
     """Check the answer against its evidence: numbers first, then the LLM verifier.
 
     1. Deterministic number check (no LLM): every number in the answer
-       (amount, rate, limit, period) must appear in the cited clauses. A
-       missing number counts as an unsupported main claim -> refusal.
+       (amount, rate, limit, period) must appear in the question or the
+       retrieved evidence. A missing number counts as an unsupported main
+       claim -> refusal.
     2. LLM verifier, only if step 1 passed and AGENT_LLM_VERIFY is on:
     - main point unsupported (supported=false) -> replace with a "couldn't
       verify" refusal and no citations;
@@ -309,7 +316,9 @@ def verify_answer(state: AgentState) -> dict:
     if response.get("no_results") or response.get("warning") or not response.get("citations"):
         return {"trace": _trace("verify_answer", started, "skipped")}
 
-    missing = missing_numbers(response["answer"], [c["clause_text"] for c in response["citations"]])
+    evidence = [s.get("parent_text", "") for s in state.get("context", {}).get("sources", [])]
+    missing = missing_numbers(response["answer"], [c["clause_text"] for c in response["citations"]],
+                              question=state["query"], evidence=evidence)
     if missing:
         return {"response": _refusal(response),
                 "trace": _trace("verify_answer", started, f"numbers not in cited clauses {missing}; refused")}
