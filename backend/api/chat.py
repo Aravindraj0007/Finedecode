@@ -63,8 +63,11 @@ class Citation(BaseModel):
     bank: str
     institution: str
     document_name: str
+    display_title: str = ""         # readable title; an upload's own file name
     clause_text: str
-    page: int | str
+    page: int | str                 # 1-based page the quoted clause is on
+    effective_date: str | None = None  # ISO date, if the document states one
+    is_upload: bool = False
 
 
 class ChatQueryResponse(BaseModel):

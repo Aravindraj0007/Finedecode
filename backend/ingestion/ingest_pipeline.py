@@ -224,7 +224,8 @@ def ingest_document(
         ids = [c.child_id for c in child_chunks]
         payloads = []
         for child in child_chunks:
-            # The 12 core fields plus the document-level freshness fields.
+            # Core fields, page spans of the child and its parent, and the
+            # document-level freshness fields.
             payload = {
                 "institution": child.metadata.get("institution"),
                 "source_type": child.metadata.get("source_type"),
@@ -234,6 +235,8 @@ def ingest_document(
                 "category": child.metadata.get("category"),
                 "page": child.metadata.get("page"),
                 "page_end": child.metadata.get("page_end"),
+                "parent_page": child.metadata.get("parent_page"),
+                "parent_page_end": child.metadata.get("parent_page_end"),
                 "parent_id": child.parent_id,
                 "child_id": child.child_id,
                 "parent_text": child.parent_text,

@@ -56,7 +56,9 @@ Return ONLY a valid JSON object, with no Markdown fence or surrounding prose:
   "disclaimer": "These are the clauses we found, not a complete review."
 }
 
-"page" is the Page number exactly as shown in the source block.
+"page" is the page the copied clause is on: the "Page" shown in its source
+block, or, when the block shows "Pages: a–b", the page in that range where
+the clause appears (use the first page if you cannot tell).
 Every factual claim in "answer" must be supported by at least one citation.
 Use only SOURCE blocks inside <documents>; never invent a bank, document,
 page, or clause. For general/multi-bank questions, group facts by bank (for

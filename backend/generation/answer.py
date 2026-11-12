@@ -1,10 +1,12 @@
 """Grounded response generation with verified, clause-level citations.
 
-Page convention: sources store the 0-based page index from ingestion. The
-prompt shows page + 1 (the number a reader sees in the PDF viewer), the LLM
-cites that number, and every citation returned to the API carries that
-1-based page. Verification therefore compares the cited page with
-source page + 1.
+Page convention: sources store 0-based page indexes from ingestion. The
+prompt shows 1-based pages (the number a reader sees in the PDF viewer) for
+the whole parent block the LLM reads, e.g. "Pages: 4–5". A cited page is
+accepted if it lies in that span. The page returned to the API is the page of
+the retrieved child chunk that contains the quoted clause, because the child
+is the smaller, more precise piece; if no single child contains it, the cited
+page (already checked to be in the span) is used.
 
 Outcomes of run_response:
 - verified answer         : no_results=False, citations checked against sources.
@@ -24,6 +26,7 @@ from typing import Any
 from backend.generation import llm_client
 from backend.generation.prompts import DEFAULT_DISCLAIMER, QUERY_ONLY, build_prompt
 from backend.retrieval.context import display_page
+from backend.retrieval.titles import UPLOADED_INSTITUTION, display_title
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -82,12 +85,60 @@ def _normalise(text: str) -> str:
     return " ".join((text or "").lower().split())
 
 
-def _page_matches(cited_page: Any, source_page: Any) -> bool:
-    """The LLM cites the 1-based page shown in the prompt; sources are 0-based."""
+def _page_number(page: Any) -> int | None:
     try:
-        return int(cited_page) == int(source_page) + 1
+        return int(page)
     except (TypeError, ValueError):
+        return None
+
+
+def _page_in_parent_span(cited_page: Any, source: dict) -> bool:
+    """The cited (1-based) page lies within the parent block the LLM was shown."""
+    cited = _page_number(cited_page)
+    first = _page_number(source.get("parent_page", source.get("page")))
+    last = _page_number(source.get("parent_page_end", source.get("page_end", source.get("page"))))
+    if cited is None or first is None:
         return False
+    return first + 1 <= cited <= (last if last is not None else first) + 1
+
+
+def _clause_page(clause_text: str, cited_page: Any, matching_source: dict, sources: list[dict]) -> int:
+    """The 1-based page of the retrieved child chunk that contains the clause.
+
+    A child that itself runs across two pages cannot say which one; then the
+    cited page is kept if it is inside the child's span. With no containing
+    child, the cited page (already checked against the parent span) is used.
+    """
+    clause = _normalise(clause_text)
+    cited = _page_number(cited_page)
+    for source in sources:
+        if (source.get("document_name") == matching_source.get("document_name")
+                and source.get("parent_id") == matching_source.get("parent_id")
+                and clause in _normalise(source.get("child_text", ""))):
+            first = _page_number(source.get("page"))
+            last = _page_number(source.get("page_end", source.get("page")))
+            if first is None:
+                break
+            if last is not None and first + 1 <= cited <= last + 1:
+                return cited
+            return first + 1
+    return cited
+
+
+def _citation(source: dict, clause_text: str, page: Any) -> dict:
+    """One citation in the shape the API returns (see chat.Citation)."""
+    institution = source.get("institution", "")
+    document_name = source.get("document_name", "")
+    return {
+        "bank": institution,
+        "institution": institution,
+        "document_name": document_name,
+        "display_title": display_title(document_name, institution),
+        "clause_text": clause_text,
+        "page": page,
+        "effective_date": source.get("effective_date"),
+        "is_upload": institution == UPLOADED_INSTITUTION,
+    }
 
 
 def _verified_citations(citations: Any, sources: list[dict]) -> list[dict]:
@@ -110,18 +161,17 @@ def _verified_citations(citations: Any, sources: list[dict]) -> list[dict]:
             source for source in sources
             if source.get("institution") == bank
             and source.get("document_name") == document_name
-            and _page_matches(page, source.get("page"))
+            and _page_in_parent_span(page, source)
             and _normalise(clause_text) in _normalise(source.get("parent_text", ""))
         ), None)
         if matching_source is None:
             logger.warning("[generation] dropped unverifiable citation: %s / %s p%s", bank, document_name, page)
             continue
-        human_page = display_page(matching_source.get("page"))
+        human_page = _clause_page(clause_text, page, matching_source, sources)
         key = (bank, document_name, human_page, _normalise(clause_text))
         if key not in seen:
             seen.add(key)
-            verified.append({"bank": bank, "institution": bank, "document_name": document_name,
-                             "clause_text": clause_text, "page": human_page})
+            verified.append(_citation(matching_source, clause_text, human_page))
     return verified
 
 
@@ -138,7 +188,7 @@ def _search_result_citations(sources: list[dict]) -> list[dict]:
         key = (bank, document, page, _normalise(clause))
         if key not in seen:
             seen.add(key)
-            citations.append({"bank": bank, "institution": bank, "document_name": document, "clause_text": clause, "page": page})
+            citations.append(_citation(source, clause, page))
     return citations
 
 

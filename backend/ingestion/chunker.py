@@ -253,6 +253,10 @@ def create_child_chunks(
         for child_idx, doc in enumerate(child_docs):
             child_id = f"{parent.parent_id}_C{child_idx + 1:04d}"
             metadata = {**parent.metadata}
+            # The LLM reads the whole parent, so citation checks need the
+            # parent's page span, not only the child's.
+            metadata["parent_page"] = parent.metadata.get("page")
+            metadata["parent_page_end"] = parent.metadata.get("page_end", parent.metadata.get("page"))
 
             # A child's page is where the child itself starts, which may be
             # later than its parent's first page.

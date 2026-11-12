@@ -85,6 +85,7 @@ class IngestPipelineTests(unittest.TestCase):
         self._ingest("sbi", "pages.pdf", ["first page " * 30, "second page " * 30])
         payloads = _all_payloads(self.client)
         self.assertTrue(all("page_end" in p for p in payloads))
+        self.assertTrue(all("parent_page" in p and "parent_page_end" in p for p in payloads))
         self.assertEqual({p["page"] for p in payloads}, {0, 1})
 
     def test_uploaded_documents_are_redacted_and_screened_before_indexing(self) -> None:

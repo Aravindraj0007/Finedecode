@@ -66,6 +66,15 @@ class ChunkerPageTests(unittest.TestCase):
         ]
         self.assertTrue(differing, "expected some child to start on a later page than its parent")
 
+    def test_children_carry_their_parent_page_span(self) -> None:
+        parents = {p.parent_id: p for p in self.parents}
+        for child in self.children:
+            parent = parents[child.parent_id]
+            self.assertEqual(child.metadata["parent_page"], parent.metadata["page"])
+            self.assertEqual(child.metadata["parent_page_end"], parent.metadata["page_end"])
+            self.assertLessEqual(child.metadata["parent_page"], child.metadata["page"])
+            self.assertLessEqual(child.metadata["page"], child.metadata["parent_page_end"])
+
     def test_parent_child_invariant_still_holds(self) -> None:
         report = validate_parent_child(self.parents, self.children)
         self.assertTrue(report["is_valid"], report["errors"][:3])
