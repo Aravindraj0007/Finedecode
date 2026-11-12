@@ -1,18 +1,22 @@
-/** Chips under the composer: PDF upload progress, active PDF scope, recorded voice note. */
-export default function UploadStatus({ uploadingName, scopedDocument, onClearScope, audioFile, onClearAudio }) {
-  if (!uploadingName && !scopedDocument && !audioFile) return null
+/**
+ * Chips under the composer: PDF upload progress, active PDF scope, recorded voice note.
+ * The container is always rendered so screen readers announce changes to it.
+ */
+export default function UploadStatus({ uploadingName, scopedDocument, onRemovePdf, removingPdf, audioFile, onClearAudio }) {
   return (
-    <div className="status-chips" aria-live="polite">
+    <div className="status-chips" role="status" aria-live="polite">
       {uploadingName && (
         <span className="chip chip-busy">
           <span className="spinner" aria-hidden="true" />
-          Reading {uploadingName}…
+          <span>Reading {uploadingName}… questions can be sent when it is ready.</span>
         </span>
       )}
       {scopedDocument && (
         <span className="chip chip-scope">
-          <span>Searching only: <strong>{scopedDocument.filename || scopedDocument.document_name}</strong></span>
-          <button type="button" className="chip-remove" onClick={onClearScope} aria-label="Stop searching only this PDF">×</button>
+          <span>Answering only from: <strong>{scopedDocument.filename || scopedDocument.document_name}</strong></span>
+          <button type="button" className="chip-action" onClick={onRemovePdf} disabled={removingPdf}>
+            {removingPdf ? 'Removing…' : 'Remove PDF'}
+          </button>
         </span>
       )}
       {audioFile && (

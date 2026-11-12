@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import UploadStatus from './UploadStatus.jsx'
+import { recordingExtension } from '../utils.js'
+
+const MAX_RECORDING_MS = 60_000 // long recordings are slow to transcribe
+
+const ATTACH_HELP = "Attach a bank PDF (up to 20 MB). Scanned copies and photos can't be read yet."
+const PLACEHOLDER = "Ask a full question, e.g. 'SBI ATM charges after free limit' — I don't remember earlier messages"
 
 function PaperclipIcon() {
   return (
@@ -28,16 +34,19 @@ function SendIcon() {
 
 /**
  * The message box: text, voice recording and PDF attach.
- * Enter sends, Shift+Enter adds a new line.
+ * Enter sends, Shift+Enter adds a new line, Esc cancels a pending clarification.
  */
 export default function Composer({
+  inputRef,
   busy,
+  offline,
   onSendText,
   onSendAudio,
   onPickPdf,
   uploadingName,
   scopedDocument,
-  onClearScope,
+  removingPdf,
+  onRemovePdf,
   clarification,
   onCancelClarification,
   includeAudio,
@@ -48,16 +57,37 @@ export default function Composer({
   const [audioFile, setAudioFile] = useState(null)
   const [isRecording, setIsRecording] = useState(false)
   const recorderRef = useRef(null)
+  const streamRef = useRef(null)
   const chunksRef = useRef([])
+  const startingRef = useRef(false) // blocks a second start while the permission prompt is open
+  const stopTimerRef = useRef(null)
+  const mountedRef = useRef(false)
   const fileInputRef = useRef(null)
-  const textareaRef = useRef(null)
+
+  function stopStream() {
+    streamRef.current?.getTracks().forEach((track) => track.stop())
+    streamRef.current = null
+  }
+
+  // Release the microphone if the composer goes away mid-recording.
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      clearTimeout(stopTimerRef.current)
+      if (recorderRef.current?.state === 'recording') recorderRef.current.stop()
+      recorderRef.current = null
+      stopStream()
+    }
+  }, [])
 
   // When FinDecode asks a clarifying question, put the cursor in the box.
   useEffect(() => {
-    if (clarification) textareaRef.current?.focus()
-  }, [clarification])
+    if (clarification) inputRef.current?.focus()
+  }, [clarification, inputRef])
 
-  const canSend = !busy && !isRecording && (draft.trim().length > 0 || Boolean(audioFile))
+  const uploading = Boolean(uploadingName)
+  const canSend = !busy && !uploading && !isRecording && (draft.trim().length > 0 || Boolean(audioFile))
 
   function submit(event) {
     event?.preventDefault()
@@ -76,34 +106,81 @@ export default function Composer({
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event)
   }
 
-  async function toggleRecording() {
-    if (isRecording) {
-      recorderRef.current?.stop()
-      return
+  function cancelClarification() {
+    onCancelClarification()
+    inputRef.current?.focus()
+  }
+
+  function handleSectionKeyDown(event) {
+    if (event.key === 'Escape' && clarification) {
+      event.preventDefault()
+      cancelClarification()
     }
+  }
+
+  async function startRecording() {
+    if (startingRef.current || recorderRef.current) return
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
       onError('Voice recording is not supported by this browser.')
       return
     }
+    startingRef.current = true
+    let stream = null
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const recorder = new MediaRecorder(stream)
-      chunksRef.current = []
-      recorder.ondataavailable = (event) => chunksRef.current.push(event.data)
-      recorder.onstop = () => {
-        const type = recorder.mimeType || 'audio/webm'
-        setAudioFile(new File([new Blob(chunksRef.current, { type })], 'recording.webm', { type }))
-        setDraft('')
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (!mountedRef.current) {
         stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      const recorder = new MediaRecorder(stream)
+      streamRef.current = stream
+      chunksRef.current = []
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) chunksRef.current.push(event.data)
+      }
+      recorder.onerror = () => {
+        onError('Recording stopped because of a microphone problem. Please try again.')
+        if (recorder.state === 'recording') recorder.stop()
+        else stopStream()
+      }
+      recorder.onstop = () => {
+        clearTimeout(stopTimerRef.current)
+        stopStream()
+        recorderRef.current = null
+        if (!mountedRef.current) return
         setIsRecording(false)
+        if (!chunksRef.current.length) {
+          onError('Nothing was recorded. Please try again.')
+          return
+        }
+        const type = recorder.mimeType || 'audio/webm'
+        const name = `recording.${recordingExtension(type)}`
+        setAudioFile(new File([new Blob(chunksRef.current, { type })], name, { type }))
+        setDraft('')
       }
       recorderRef.current = recorder
       recorder.start()
+      stopTimerRef.current = setTimeout(() => {
+        if (recorder.state === 'recording') recorder.stop()
+      }, MAX_RECORDING_MS)
       setIsRecording(true)
       onError('')
     } catch {
+      stream?.getTracks().forEach((track) => track.stop())
+      streamRef.current = null
+      recorderRef.current = null
       onError('Microphone access was denied or is unavailable.')
+    } finally {
+      startingRef.current = false
     }
+  }
+
+  function toggleRecording() {
+    if (isRecording) {
+      if (recorderRef.current?.state === 'recording') recorderRef.current.stop()
+      return
+    }
+    startRecording()
   }
 
   function pickFile(event) {
@@ -112,17 +189,24 @@ export default function Composer({
     if (file) onPickPdf(file)
   }
 
-  let placeholder = 'Ask about charges, limits, interest or rules…'
+  let placeholder = PLACEHOLDER
   if (clarification) placeholder = 'Type your answer…'
   if (audioFile) placeholder = 'Voice note ready — press Send'
-  if (isRecording) placeholder = 'Recording… press Stop when done'
+  if (isRecording) placeholder = 'Recording… press Stop when done (up to 60 seconds)'
 
   return (
-    <section className="composer" aria-label="Ask a question">
+    <section className="composer" aria-label="Ask a question" onKeyDown={handleSectionKeyDown}>
+      {offline && (
+        <p className="offline-banner" role="alert">
+          FinDecode is not reachable. Your questions won&apos;t be answered until it is back.
+        </p>
+      )}
       {clarification && (
         <div className="reply-banner">
           <span><strong>Replying to:</strong> {clarification.question}</span>
-          <button type="button" className="chip-remove" onClick={onCancelClarification} aria-label="Cancel reply">×</button>
+          <button type="button" className="text-button" onClick={cancelClarification}>
+            Ask something else instead
+          </button>
         </div>
       )}
       <form className="composer-box" onSubmit={submit}>
@@ -131,9 +215,9 @@ export default function Composer({
           type="button"
           className="tool-button"
           onClick={() => fileInputRef.current?.click()}
-          disabled={Boolean(uploadingName)}
-          title="Attach a bank PDF (max 20 MB) to ask questions about it"
-          aria-label="Attach a PDF document"
+          disabled={uploading || busy}
+          title={ATTACH_HELP}
+          aria-label={ATTACH_HELP}
         >
           <PaperclipIcon />
         </button>
@@ -142,7 +226,7 @@ export default function Composer({
           className={`tool-button ${isRecording ? 'is-recording' : ''}`}
           onClick={toggleRecording}
           disabled={busy}
-          title={isRecording ? 'Stop recording' : 'Ask by voice (English, Hindi or Tamil)'}
+          title={isRecording ? 'Stop recording' : 'Ask by voice in English, Hindi or Tamil (up to 60 seconds)'}
           aria-label={isRecording ? 'Stop recording' : 'Record a voice question'}
           aria-pressed={isRecording}
         >
@@ -151,7 +235,7 @@ export default function Composer({
         <label htmlFor="question-input" className="visually-hidden">Your question</label>
         <textarea
           id="question-input"
-          ref={textareaRef}
+          ref={inputRef}
           value={draft}
           onChange={(event) => {
             setDraft(event.target.value)
@@ -160,6 +244,7 @@ export default function Composer({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           rows={1}
+          enterKeyHint="send"
           disabled={isRecording || Boolean(audioFile)}
           aria-describedby="composer-hint"
         />
@@ -171,7 +256,8 @@ export default function Composer({
         <UploadStatus
           uploadingName={uploadingName}
           scopedDocument={scopedDocument}
-          onClearScope={onClearScope}
+          removingPdf={removingPdf}
+          onRemovePdf={onRemovePdf}
           audioFile={audioFile}
           onClearAudio={() => setAudioFile(null)}
         />

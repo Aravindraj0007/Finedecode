@@ -1,8 +1,3 @@
-import { useEffect, useState } from 'react'
-import { getHealth } from '../services/api.js'
-
-const POLL_INTERVAL_MS = 60_000
-
 const LABELS = {
   checking: 'Checking service…',
   healthy: 'Service online',
@@ -17,32 +12,12 @@ const DETAILS = {
   offline: 'The FinDecode server cannot be reached right now.',
 }
 
-/** Polls GET /api/health every 60 seconds and shows a small status pill. */
-export default function HealthBadge() {
-  const [status, setStatus] = useState('checking')
-
-  useEffect(() => {
-    let active = true
-    async function check() {
-      try {
-        const data = await getHealth()
-        if (active) setStatus(data?.status === 'healthy' ? 'healthy' : 'degraded')
-      } catch {
-        if (active) setStatus('offline')
-      }
-    }
-    check()
-    const timer = setInterval(check, POLL_INTERVAL_MS)
-    return () => {
-      active = false
-      clearInterval(timer)
-    }
-  }, [])
-
+/** Small status pill; the polling lives in useHealthStatus(). */
+export default function HealthBadge({ status }) {
   return (
     <span className={`health-badge health-${status}`} role="status" title={DETAILS[status]}>
       <span className="health-dot" aria-hidden="true" />
-      {LABELS[status]}
+      {LABELS[status] || LABELS.checking}
     </span>
   )
 }
