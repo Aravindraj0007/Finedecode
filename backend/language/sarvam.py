@@ -28,7 +28,7 @@ HINDI = "hi-IN"
 TAMIL = "ta-IN"
 SUPPORTED_LANGUAGES = {ENGLISH, HINDI, TAMIL}
 LANGUAGE_NAMES = {ENGLISH: "English", HINDI: "Hindi", TAMIL: "Tamil"}
-LANGUAGE_PROMPT = "Which language would you like to continue in — English, Tamil, or Hindi?"
+LANGUAGE_PROMPT = "Which language should I answer in? / मैं किस भाषा में जवाब दूँ? / எந்த மொழியில் பதில் வேண்டும்?"
 MAYURA_MAX_CHARS = 1_000
 MIN_VOICE_LANGUAGE_CONFIDENCE = 0.70
 # Code-mixed text counts as Tamil/Hindi when at least this share of its letters
@@ -38,6 +38,9 @@ MIN_VOICE_LANGUAGE_CONFIDENCE = 0.70
 # कितने free transactions हैं?" is 0.27): users who type any Indic question word
 # usually want the answer in that language. Below 0.20 we ask.
 MIN_INDIC_LETTER_SHARE = 0.20
+
+# The value in .env.example, i.e. "not configured".
+PLACEHOLDER_KEY = "your_sarvam_api_key_here"
 
 _TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
 _HINDI_RE = re.compile(r"[\u0900-\u097F]")
@@ -76,13 +79,14 @@ def _get_client() -> Any:
     if _client is None:
         with _client_lock:
             if _client is None:
-                if not settings.SARVAM_API_KEY.strip():
+                key = settings.SARVAM_API_KEY.strip()
+                if not key or key == PLACEHOLDER_KEY:
                     raise SarvamLanguageError(
                         "Sarvam AI is not configured. Set SARVAM_API_KEY in the local .env file."
                     )
                 from sarvamai import SarvamAI
 
-                _client = SarvamAI(api_subscription_key=settings.SARVAM_API_KEY)
+                _client = SarvamAI(api_subscription_key=key)
     return _client
 
 

@@ -11,9 +11,10 @@
 #      source_type, document_name, page, file_type).
 #   4. Returns a list of LangChain Document objects ready for chunking.
 #
-# What this module does NOT do (deferred to later phases):
-#   - PP-StructureV3 fallback for scanned/complex PDFs
-#   - DOCX or image loading
+# What this module does NOT do:
+#   - OCR: scanned or photographed PDFs have no text layer and yield no
+#     text, so they cannot be indexed.
+#   - Any format other than PDF.
 #
 # Dependencies:
 #   - langchain_community.document_loaders : PyPDFLoader

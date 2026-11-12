@@ -15,6 +15,8 @@ import time
 from functools import lru_cache
 from typing import Any
 
+from openai import RateLimitError
+
 from backend.generation.usage import add_usage
 from config import settings
 
@@ -22,6 +24,17 @@ logger = logging.getLogger(__name__)
 
 # Default LLM_API_KEY in config.py, i.e. "not configured".
 PLACEHOLDER_KEY = "your_groq_api_key_here"
+
+# Groq's free tier allows 8k tokens/minute and 200k tokens/day. A short
+# per-minute wait is worth sleeping through once; anything longer (or the
+# daily cap) is reported to the caller as LLMRateLimitError.
+MAX_RATE_LIMIT_WAIT_SECONDS = 20.0
+_TRY_AGAIN_IN = re.compile(r"try again in (\d+(?:\.\d+)?)s", re.IGNORECASE)
+
+
+class LLMRateLimitError(RuntimeError):
+    """The LLM provider refused the call because a usage limit was reached."""
+
 
 _FENCED_JSON = re.compile(r"```(?:json)?\s*(.*?)\s*```", flags=re.DOTALL | re.IGNORECASE)
 
@@ -72,10 +85,42 @@ def _record_usage(response, latency_ms: float) -> None:
     add_usage(prompt_tokens, completion_tokens, total_tokens, latency_ms)
 
 
+def _rate_limit_wait_seconds(exc: RateLimitError) -> float | None:
+    """Seconds the provider asks us to wait: Retry-After header, else "try again in 7.5s"."""
+    response = getattr(exc, "response", None)
+    header = response.headers.get("retry-after") if response is not None else None
+    try:
+        if header is not None:
+            return float(header)
+    except ValueError:
+        pass
+    match = _TRY_AGAIN_IN.search(str(exc))
+    return float(match.group(1)) if match else None
+
+
+def _create_completion(request: dict):
+    """One API call; a short rate-limit wait is slept through and retried once."""
+    try:
+        return get_llm_client().chat.completions.create(**request)
+    except RateLimitError as exc:
+        wait = _rate_limit_wait_seconds(exc)
+        if wait is None or wait > MAX_RATE_LIMIT_WAIT_SECONDS:
+            logger.error("[llm] rate limited (wait %s s); giving up", wait)
+            raise LLMRateLimitError("LLM usage limit reached") from exc
+        logger.warning("[llm] rate limited; retrying once in %.1f s", wait)
+        time.sleep(wait)
+    try:
+        return get_llm_client().chat.completions.create(**request)
+    except RateLimitError as exc:
+        logger.error("[llm] still rate limited after waiting; giving up")
+        raise LLMRateLimitError("LLM usage limit reached") from exc
+
+
 def generate_response(messages: list[dict], temperature: float | None = None, max_tokens: int | None = None) -> str:
     """Run one chat completion and return the message text.
 
-    Raises on any API failure (no retries); the caller decides how to degrade.
+    Raises on any API failure; the caller decides how to degrade. The only
+    retry is one after a short rate-limit wait (LLMRateLimitError otherwise).
     """
     request: dict = {
         "model": settings.LLM_MODEL_NAME,
@@ -90,7 +135,9 @@ def generate_response(messages: list[dict], temperature: float | None = None, ma
 
     started = time.perf_counter()
     try:
-        response = get_llm_client().chat.completions.create(**request)
+        response = _create_completion(request)
+    except LLMRateLimitError:
+        raise
     except Exception as exc:
         logger.error("[llm] API call failed: %s", exc)
         raise

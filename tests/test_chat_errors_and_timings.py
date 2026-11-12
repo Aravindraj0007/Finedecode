@@ -12,7 +12,7 @@ from backend.main import app
 RESPONSE = {
     "answer": "Answer from retrieved evidence.",
     "citations": [],
-    "disclaimer": "These are the clauses we found, not a complete review.",
+    "disclaimer": "This is based on the quoted pages only and may not be the full or latest rule. Confirm with your bank before acting.",
     "model": "test-model",
 }
 
@@ -46,7 +46,7 @@ class ChatTimingsAndErrorsTests(unittest.TestCase):
             response = self.client.post("/api/chat/query", json={"query": "ब्याज दर क्या है?"})
 
         self.assertEqual(response.status_code, 502)
-        self.assertEqual(response.json()["detail"], "The language service is unavailable. Please retry.")
+        self.assertEqual(response.json()["detail"], "Hindi/Tamil translation is unavailable right now. Please try again, or ask in English.")
         self.assertNotIn("SARVAM_API_KEY", response.text)
 
 

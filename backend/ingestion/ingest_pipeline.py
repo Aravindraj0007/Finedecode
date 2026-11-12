@@ -42,6 +42,7 @@ from backend.retrieval.qdrant_store import (
     delete_document_points,
     upsert_vectors,
 )
+from backend.utils.helpers import strip_upload_prefix
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -146,9 +147,11 @@ def ingest_document(
         ]
 
         # Freshness: one effective date per document, read before any
-        # redaction so the original text is used.
+        # redaction so the original text is used. An upload's stored name
+        # starts with a uuid; only the user's own file name can hold a date.
+        date_name = strip_upload_prefix(file_path.name) if is_upload else file_path.name
         effective_date, date_source = extract_effective_date(
-            [p["text"] for p in pages], file_path.name,
+            [p["text"] for p in pages], date_name,
         )
         logger.info(
             "Effective date for %s: %s (source: %s)",
@@ -224,7 +227,8 @@ def ingest_document(
         ids = [c.child_id for c in child_chunks]
         payloads = []
         for child in child_chunks:
-            # The 12 core fields plus the document-level freshness fields.
+            # Core fields, page spans of the child and its parent, and the
+            # document-level freshness fields.
             payload = {
                 "institution": child.metadata.get("institution"),
                 "source_type": child.metadata.get("source_type"),
@@ -234,6 +238,8 @@ def ingest_document(
                 "category": child.metadata.get("category"),
                 "page": child.metadata.get("page"),
                 "page_end": child.metadata.get("page_end"),
+                "parent_page": child.metadata.get("parent_page"),
+                "parent_page_end": child.metadata.get("parent_page_end"),
                 "parent_id": child.parent_id,
                 "child_id": child.child_id,
                 "parent_text": child.parent_text,

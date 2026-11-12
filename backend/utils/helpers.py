@@ -7,12 +7,14 @@
 #
 # Functions:
 #   - Unique ID generation
-#   - Upload filename sanitisation
+#   - Upload filename sanitisation and the stored-name format
+#   - Privacy-safe query fingerprints for logs
 #
 # Dependencies:
 #   - os, re, uuid (standard library)
 # =============================================================================
 
+import hashlib
 import os
 import re
 import uuid
@@ -52,3 +54,32 @@ def sanitize_filename(filename: str, max_length: int = 100) -> str:
     stem = _UNSAFE_FILENAME_CHARS.sub("_", stem).strip("._") or "document"
     extension = _UNSAFE_FILENAME_CHARS.sub("", extension)[:10]
     return stem[: max(1, max_length - len(extension))] + extension
+
+
+# Stored upload names are "<uuid4>_<sanitised original name>".
+UPLOAD_NAME_PATTERN = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_[A-Za-z0-9._-]{1,100}$"
+)
+_UPLOAD_PREFIX = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_")
+
+
+def strip_upload_prefix(document_name: str) -> str:
+    """Return an uploaded file's own name without the uuid prefix we added.
+
+    Example:
+        strip_upload_prefix("1b9d...-..._My_Statement.pdf") -> "My_Statement.pdf"
+    """
+    return _UPLOAD_PREFIX.sub("", document_name or "")
+
+
+def query_fingerprint(text: str) -> str:
+    """Describe a user question for INFO logs without its content.
+
+    The length and a short SHA-1 prefix are enough to follow one question
+    through the logs (same text, same hash) without storing what was asked.
+
+    Example:
+        query_fingerprint("What is the SBI minimum balance?") -> "len=32 sha1=1b4951f0"
+    """
+    text = text or ""
+    return f"len={len(text)} sha1={hashlib.sha1(text.encode('utf-8')).hexdigest()[:8]}"

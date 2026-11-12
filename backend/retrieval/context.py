@@ -7,7 +7,8 @@ build_context() returns two views of the same hits:
     chunk (several hits often share a parent, and repeating it wastes context).
 
 Page convention: ingestion stores 0-based page indexes; everything a person
-or the LLM sees uses the 1-based PDF page (display_page).
+or the LLM sees uses the 1-based PDF page (display_page). A parent block can
+run across pages, so the prompt shows its whole span ("Pages: 4–5").
 
 Pure Python: no search, no LLM.
 """
@@ -30,6 +31,14 @@ def display_page(page: int | str | None) -> int | str | None:
         return page
 
 
+def _page_line(first: int | str | None, last: int | str | None) -> str:
+    """"Page: 4", or "Pages: 4–5" when the parent block runs across pages (1-based)."""
+    first, last = display_page(first), display_page(last)
+    if last is None or last == first:
+        return f"Page: {first}"
+    return f"Pages: {first}–{last}"
+
+
 def build_context(query: str, results: list[dict], max_chars: int = DEFAULT_MAX_CHARS) -> dict:
     """Build {"query", "sources", "formatted_context"} from hits in rank order."""
     sources = [
@@ -43,7 +52,12 @@ def build_context(query: str, results: list[dict], max_chars: int = DEFAULT_MAX_
             "document_name": result.get("document_name", ""),
             "document_type": result.get("document_type", ""),
             "category": result.get("category", ""),
-            "page": result.get("page", 0),  # 0-based, as stored
+            "page": result.get("page", 0),  # 0-based child start page, as stored
+            "page_end": result.get("page_end", result.get("page", 0)),
+            # The parent's span (what the LLM reads). Points ingested before
+            # these fields existed fall back to the child's own pages.
+            "parent_page": result.get("parent_page", result.get("page", 0)),
+            "parent_page_end": result.get("parent_page_end", result.get("page_end", result.get("page", 0))),
             "effective_date": result.get("effective_date"),  # None if unknown
             "parent_id": result.get("parent_id", ""),
             "child_id": result.get("child_id", ""),
@@ -78,7 +92,7 @@ def _format_sources(sources: list[dict], max_chars: int) -> str:
             f"SOURCE {number}",
             f"Institution: {source['institution'] or 'N/A'}",
             f"Document: {source['document_name'] or 'N/A'}",
-            f"Page: {display_page(source['page'])}",
+            _page_line(source["parent_page"], source["parent_page_end"]),
         ]
         # Lets the model prefer the newer of two conflicting documents.
         if source["effective_date"]:

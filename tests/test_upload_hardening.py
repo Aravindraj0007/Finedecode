@@ -60,6 +60,7 @@ class UploadHardeningTests(unittest.TestCase):
         with patch(INGEST, return_value={"status": "error", "message": internal}):
             response = self._post(PDF_BODY)
         self.assertEqual(response.status_code, 422)
+        self.assertTrue(response.json()["detail"].startswith("I couldn't read any text in this PDF."))
         self.assertNotIn("secret", response.text)
         self.assertNotIn("statement.pdf", response.json()["detail"])
         self.assertEqual(self._stored_files(), [])
@@ -76,6 +77,8 @@ class UploadHardeningTests(unittest.TestCase):
         with patch(INGEST, side_effect=slow_ingest), patch.object(settings, "PIPELINE_TIMEOUT_SECONDS", 0.05):
             response = self._post(PDF_BODY)
         self.assertEqual(response.status_code, 504)
+        self.assertEqual(response.json()["detail"],
+                         "This PDF is taking too long to read. Try a smaller file, or only the pages you need.")
         self.assertEqual(self._stored_files(), [])
 
     def test_stored_name_uses_sanitised_filename(self):

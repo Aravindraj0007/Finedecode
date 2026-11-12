@@ -40,7 +40,7 @@ ANSWER = {
     "answer": "SBI requires a monthly average balance of Rs 3000.",
     "citations": [{"bank": "SBI", "institution": "SBI", "document_name": "sbi_charges.pdf",
                    "clause_text": "Monthly average balance of Rs 3000 applies.", "page": 1}],
-    "disclaimer": "These are the clauses we found, not a complete review.",
+    "disclaimer": "This is based on the quoted pages only and may not be the full or latest rule. Confirm with your bank before acting.",
     "model": "test-model",
     "no_results": False,
 }
@@ -177,6 +177,14 @@ class AgentGraphTests(unittest.TestCase):
         self.assertEqual(result["citations"], ANSWER["citations"])
         self.assertFalse(result["no_results"])
         self.assertIn("waived for salary accounts", result["warning"])
+        self.assertTrue(result["warning"].startswith(
+            "Part of this answer could not be matched to the quoted text. Please confirm these details with the bank:"))
+
+    def test_long_flagged_claims_are_cut_to_200_characters(self):
+        warning = graph._partly_verified_warning(["x" * 150, "y" * 150])
+        details = warning[len(graph.PARTLY_VERIFIED_WARNING) + 1:]
+        self.assertEqual(len(details), 200)
+        self.assertTrue(details.endswith("..."))
 
     def test_analyse_failure_falls_back_to_the_original_query(self):
         with patch(LLM, side_effect=llm(RuntimeError("LLM down"), SUPPORTED)), \
@@ -201,6 +209,21 @@ class AgentNodeTests(unittest.TestCase):
         self.assertEqual(graph._safe_search_query(QUERY, "savings account minimum balance"), QUERY)
         self.assertEqual(graph._safe_search_query(QUERY, SEARCH), SEARCH)
         self.assertEqual(graph._safe_search_query(QUERY, "  "), QUERY)
+
+    def test_rewrite_that_adds_a_bank_name_is_ignored(self):
+        self.assertEqual(graph._safe_search_query(QUERY, SEARCH + " HDFC"), QUERY)
+        self.assertEqual(graph._safe_search_query("savings account charges", "SBI savings account charges"),
+                         "savings account charges")
+
+    def test_trace_and_info_logs_never_contain_the_query_text(self):
+        with patch(LLM, return_value=json.dumps(proceed())), \
+                self.assertLogs("backend.agent.graph", level="INFO") as logs:
+            update = graph.analyse_query({"query": QUERY, "query_type": "query_only"})
+        self.assertEqual(update["trace"][0]["decision"], "proceed: rewritten query")
+        self.assertEqual(set(update["trace"][0]), {"node", "decision", "duration_ms"})
+        for line in logs.output:
+            self.assertNotIn("monthly average balance", line)
+            self.assertNotIn("MAB", line)
 
     def test_grading_uses_rerank_score_threshold(self):
         with patch.object(settings, "AGENT_WEAK_EVIDENCE_SCORE", 0.2):

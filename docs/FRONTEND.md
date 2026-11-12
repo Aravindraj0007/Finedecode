@@ -68,7 +68,9 @@ All requests go through `request()` in `services/api.js`, which:
 | --- | --- | --- |
 | `askQuestion(payload)` | `POST /api/chat/query` | Body: `query`, or `audio_base64` + `audio_filename`, or `confirmed_english_text` + `language`; plus optional `document_name`, `include_audio_response`. |
 | `uploadDocument(file)` | `POST /api/upload/document` | multipart `file`. Client checks `.pdf` extension, PDF MIME type and size ≤ 20 MB first; the server also checks the `%PDF` magic bytes. |
-| `getHealth()` | `GET /api/health` | 200 `healthy` or 503 `degraded` (both have a body). Network failure = offline. |
+| `getHealth()` | `GET /api/health` | 200 `healthy` or 503 `degraded` (both have a body). Network failure = offline. `/api/health` and `/api/health/` both answer without a redirect. |
+| (speech) | `POST /api/chat/speech` | Body `{text (≤ 5000 chars), language: "en-IN" \| "hi-IN" \| "ta-IN"}` → `{audio_base64, audio_content_type}`; 502 with a generic message if Sarvam fails. |
+| (delete upload) | `DELETE /api/upload/document/{document_name}` | → `{status: "deleted", document_name}`; deletes the file and its vectors. 404 unknown, 422 if the name is not one the upload API created. |
 
 How chat response fields are shown:
 
@@ -77,10 +79,11 @@ How chat response fields are shown:
 | `answer` | Plain text (`white-space: pre-wrap`). Never rendered as HTML; no `dangerouslySetInnerHTML`. |
 | `warning` | Amber callout "Please double-check this answer" above the answer. |
 | `no_results` | Calm grey callout "Not found in the documents". |
-| `citations[]` | Source cards: bank badge (colour per bank), `document_name`, `Page {page}` (1-based PDF page), quoted `clause_text`. |
+| `citations[]` | Source cards: bank badge (colour per bank), `document_name`, `Page {page}` (1-based PDF page), quoted `clause_text`. Each citation is `{bank, institution, document_name, display_title, clause_text, page, effective_date, is_upload}`: `page` is the page the quoted clause is on, `display_title` a readable title (an upload's own file name), `effective_date` an ISO date or null. |
+| `understood_question` | The English text actually searched: the voice transcript or the translation of a Hindi/Tamil question (null when the language had to be asked). |
 | `agent_trace[]`, `timings_ms` | Collapsed `<details>` "How this answer was found". |
 | `needs_clarification`, `clarifying_question` | Shown as an assistant question; the composer shows "Replying to …". The reply is sent as a new query `"<original question> — <reply>"`. |
-| `needs_language_selection`, `pending_english_text` | Language buttons; the choice is sent as `confirmed_english_text` + `language`. |
+| `needs_language_selection`, `pending_english_text` | Language buttons. For voice the choice is sent as `confirmed_english_text` + `language`; for typed text (no `pending_english_text`) the original `query` is resent with `language`. |
 | `disclaimer` | Small muted note under the answer. |
 | `audio_base64`, `audio_content_type` | `<audio>` player. "Listen" on an earlier text answer re-sends that query with `include_audio_response: true`. |
 | `language` | Small tag (English / हिन्दी / தமிழ்). |
@@ -113,10 +116,8 @@ composer has a × button to go back to searching all documents.
 
 ## Known limitations
 
-- At the time of writing the backend's CORS middleware does not list `X-Request-ID` in
-  `expose_headers`, so the browser cannot read that response header cross-origin. The frontend
-  therefore sends its own ID, which the backend reuses, so the "Reference" shown to users still
-  matches the server logs. Adding `expose_headers=["X-Request-ID"]` on the backend is harmless.
+- The frontend sends its own `X-Request-ID`, which the backend reuses (and exposes via CORS),
+  so the "Reference" shown to users matches the server logs.
 - "Listen" on an old answer re-runs the full query to get audio, so the spoken text can differ slightly
   from the displayed answer.
 - There are no component (DOM) tests; adding them would need new dev dependencies (e.g. Vitest + Testing Library).

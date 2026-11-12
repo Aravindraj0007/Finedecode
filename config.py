@@ -167,6 +167,9 @@ class Settings(BaseSettings):
     # -------------------------------------------------------------------------
     UPLOAD_DIR: str = "./backend/uploads/session_documents"
     MAX_UPLOAD_SIZE_MB: int = 20
+    # Uploaded files and their vectors are deleted at startup once older
+    # than this; users can also delete an upload themselves.
+    UPLOAD_RETENTION_HOURS: float = 24.0
 
     # -------------------------------------------------------------------------
     # Application Settings

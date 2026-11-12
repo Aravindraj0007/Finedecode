@@ -33,6 +33,7 @@ from backend.generation import answer, llm_client
 from backend.generation.prompts import DEFAULT_DISCLAIMER, QUERY_ONLY, QUERY_WITH_DOCUMENT, neutralise_document_tags
 from backend.retrieval import search
 from backend.retrieval.institutions import detect_institutions
+from backend.utils.helpers import query_fingerprint
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -41,11 +42,13 @@ OUT_OF_SCOPE_ANSWER = (
     "I can only answer questions about Indian banking products, charges and rules "
     "from the bank and RBI documents I have. Please ask a banking question."
 )
-NOT_VERIFIED_ANSWER = (
-    "I couldn't verify an answer to this against the documents. Please try rephrasing "
-    "your question or check the official bank document."
+# Same wording as an unverifiable answer from answer.run_response.
+NOT_VERIFIED_ANSWER = answer.UNVERIFIED_ANSWER
+PARTLY_VERIFIED_WARNING = (
+    "Part of this answer could not be matched to the quoted text. Please confirm these details with the bank:"
 )
-PARTLY_VERIFIED_WARNING = "Some details could not be checked against the cited clauses; please confirm them with the bank: "
+# The verifier's claims are raw model text; show at most this much of them.
+MAX_FLAGGED_CLAIMS_CHARS = 200
 MAX_RETRIES = 1
 
 # Words too common to show that a source is about the question (used only by
@@ -79,7 +82,12 @@ class AgentState(TypedDict, total=False):
 # Helpers
 # --------------------------------------------------------------------------
 def _trace(node: str, started: float, decision: str) -> list[dict]:
-    """One trace entry, returned as a list so the operator.add reducer appends it."""
+    """One trace entry, returned as a list so the operator.add reducer appends it.
+
+    The trace is returned to the client and logged at INFO, so `decision` is a
+    short category and never contains the user's question or its rewrite
+    (those are logged at DEBUG only).
+    """
     duration_ms = round((time.perf_counter() - started) * 1000, 1)
     logger.info("[agent] %s: %s (%.1f ms)", node, decision, duration_ms)
     return [{"node": node, "decision": decision, "duration_ms": duration_ms}]
@@ -95,15 +103,17 @@ def _ask_json(system: str, user: str) -> dict[str, Any]:
 
 
 def _safe_search_query(original: str, candidate: Any) -> str:
-    """Use the LLM's search query unless it is empty or drops a named bank.
+    """Use the LLM's search query unless it is empty or changes the banks named.
 
     Retrieval filters on the banks named in the search text, so a rewrite that
-    loses "SBI" would silently widen the search to every bank.
+    loses "SBI" would silently widen the search to every bank, and one that
+    adds a bank would narrow it to a bank the user never asked about. The sets
+    of detected institutions must therefore be equal.
     """
     if not isinstance(candidate, str) or not candidate.strip():
         return original
-    if not set(detect_institutions(original)) <= set(detect_institutions(candidate)):
-        logger.info("[agent] rewritten query dropped a bank name; using the original")
+    if set(detect_institutions(original)) != set(detect_institutions(candidate)):
+        logger.info("[agent] rewritten query changed the banks named; using the original")
         return original
     return candidate.strip()
 
@@ -143,6 +153,14 @@ def missing_numbers(answer_text: str, clauses: list[str]) -> list[str]:
     for clause in clauses:
         cited |= _numbers(clause)
     return sorted(_numbers(answer_text) - cited)
+
+
+def _partly_verified_warning(claims: list[str]) -> str:
+    """The warning for minor unsupported claims, with the claims cut to 200 chars."""
+    details = "; ".join(claims)
+    if len(details) > MAX_FLAGGED_CLAIMS_CHARS:
+        details = details[: MAX_FLAGGED_CLAIMS_CHARS - 3].rstrip() + "..."
+    return f"{PARTLY_VERIFIED_WARNING} {details}"
 
 
 def _base_response(answer: str, no_results: bool) -> dict:
@@ -194,8 +212,11 @@ def analyse_query(state: AgentState) -> dict:
                 "trace": _trace("analyse_query", started, "needs_clarification")}
 
     search_query = _safe_search_query(query, result.get("search_query"))
+    logger.debug("[agent] search query: %r", search_query)
+    logger.info("[agent] search query %s", query_fingerprint(search_query))
+    decision = "proceed: rewritten query" if search_query != query else "proceed: original query"
     return {"search_query": search_query, "llm_calls": 1,
-            "trace": _trace("analyse_query", started, f"proceed: {search_query!r}")}
+            "trace": _trace("analyse_query", started, decision)}
 
 
 def retrieve(state: AgentState) -> dict:
@@ -246,7 +267,8 @@ def rewrite_query(state: AgentState) -> dict:
     except Exception as exc:  # noqa: BLE001
         logger.warning("[agent] rewrite_query failed (%s); keeping the current evidence", exc)
         new = old
-    decision = f"retry with {new!r}" if new != old else "no new query; keep evidence"
+    logger.debug("[agent] rewritten search query: %r", new)
+    decision = "retry with rewritten query" if new != old else "no new query; keep evidence"
     return {"search_query": new, "query_changed": new != old, "retries": state.get("retries", 0) + 1,
             "llm_calls": 1, "trace": _trace("rewrite_query", started, decision)}
 
@@ -315,7 +337,7 @@ def verify_answer(state: AgentState) -> dict:
         return {"response": _refusal(response), "llm_calls": 1,
                 "trace": _trace("verify_answer", started, f"main claim unsupported; refused ({len(claims)} claims)")}
     if claims:
-        flagged = {**response, "warning": PARTLY_VERIFIED_WARNING + "; ".join(claims)}
+        flagged = {**response, "warning": _partly_verified_warning(claims)}
         return {"response": flagged, "llm_calls": 1,
                 "trace": _trace("verify_answer", started, f"supported; {len(claims)} minor claims flagged")}
     return {"llm_calls": 1, "trace": _trace("verify_answer", started, "supported")}

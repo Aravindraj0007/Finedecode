@@ -11,7 +11,8 @@
 #   - Supports long documents (up to 8192 tokens per input).
 #
 # Key Design Decisions:
-#   - The model is loaded ONCE and cached (singleton pattern).
+#   - The model is loaded ONCE and cached (singleton pattern); a lock makes
+#     sure two concurrent first requests do not both load it.
 #   - CUDA is used when available (automatic detection).
 #   - Batch embedding with configurable batch size.
 #   - CUDA OOM recovery: catch OOM, clear cache, retry with half batch.
@@ -26,6 +27,7 @@
 # =============================================================================
 
 import logging
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -42,11 +44,12 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 _model: SentenceTransformer | None = None
 _vector_dimension: int | None = None
+_model_lock = threading.Lock()
 
 
-def print_device_info() -> dict:
+def log_device_info() -> dict:
     """
-    Print and return CUDA/GPU diagnostic information.
+    Log and return CUDA/GPU diagnostic information.
 
     This is called once when the embedding model is first loaded to
     confirm that GPU acceleration is actually active (not just installed).
@@ -72,16 +75,10 @@ def print_device_info() -> dict:
         "pytorch_version": torch.__version__,
     }
 
-    # Print a clear diagnostic banner
-    print("=" * 50)
-    print("Embedding Device")
-    print("=" * 50)
-    print(f"CUDA available : {cuda_available}")
-    print(f"Device         : {device}")
-    print(f"GPU            : {gpu_name or 'N/A'}")
-    print(f"CUDA version   : {cuda_version or 'N/A'}")
-    print(f"PyTorch        : {torch.__version__}")
-    print("=" * 50)
+    logger.info(
+        "Embedding device: cuda_available=%s device=%s gpu=%s cuda=%s torch=%s",
+        cuda_available, device, gpu_name or "N/A", cuda_version or "N/A", torch.__version__,
+    )
 
     if not cuda_available:
         logger.warning(
@@ -97,7 +94,7 @@ def get_embedding_model() -> SentenceTransformer:
     Load and return the BAAI/bge-m3 embedding model (singleton).
 
     On the first call:
-      1. Prints CUDA/GPU diagnostic info.
+      1. Logs CUDA/GPU diagnostic info.
       2. Loads the model from HuggingFace (or local cache).
       3. Moves the model to the configured device (cuda/cpu).
       4. Determines the actual vector dimension from a test embedding.
@@ -106,15 +103,24 @@ def get_embedding_model() -> SentenceTransformer:
     Returns:
         A SentenceTransformer model instance on the configured device.
     """
-    global _model, _vector_dimension
-
+    # Double-checked locking: the fast path needs no lock once loaded; the
+    # second check stops a thread that waited on the lock loading it again.
     if _model is not None:
         return _model
+    with _model_lock:
+        if _model is None:
+            _load_embedding_model()
+    return _model
+
+
+def _load_embedding_model() -> None:
+    """Load the model into the module globals. Call with _model_lock held."""
+    global _model, _vector_dimension
 
     # -------------------------------------------------------------------------
-    # Step 1: Print device diagnostics
+    # Step 1: Log device diagnostics
     # -------------------------------------------------------------------------
-    device_info = print_device_info()
+    device_info = log_device_info()
 
     # Determine the actual device to use
     device = settings.EMBEDDING_DEVICE
@@ -133,11 +139,7 @@ def get_embedding_model() -> SentenceTransformer:
         settings.EMBEDDING_MODEL_NAME,
         device,
     )
-    print(f"\nLoading model: {settings.EMBEDDING_MODEL_NAME}")
-    print(f"Cache dir    : {settings.EMBEDDING_CACHE_DIR}")
-    print(f"Device       : {device}")
-
-    _model = SentenceTransformer(
+    model = SentenceTransformer(
         settings.EMBEDDING_MODEL_NAME,
         device=device,
         cache_folder=settings.EMBEDDING_CACHE_DIR,
@@ -149,7 +151,7 @@ def get_embedding_model() -> SentenceTransformer:
     # -------------------------------------------------------------------------
     # Step 3: Determine vector dimension from actual model output
     # -------------------------------------------------------------------------
-    test_embedding = _model.encode(
+    test_embedding = model.encode(
         ["test"],
         convert_to_numpy=True,
         normalize_embeddings=True,
@@ -160,10 +162,8 @@ def get_embedding_model() -> SentenceTransformer:
         "Model loaded successfully. Vector dimension: %d",
         _vector_dimension,
     )
-    print(f"Vector dim   : {_vector_dimension}")
-    print("Model loaded [OK]\n")
-
-    return _model
+    # Published last, so other threads never see a half-initialised model.
+    _model = model
 
 
 def get_vector_dimension() -> int:
