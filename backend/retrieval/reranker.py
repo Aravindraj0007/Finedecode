@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from pathlib import Path
 
 import torch
@@ -16,6 +17,7 @@ _model: CrossEncoder | None = None
 _device: str | None = None
 # Tracks whether the last load attempt failed so we skip retries in-process.
 _load_failed: bool = False
+_model_lock = threading.Lock()
 
 
 def get_reranker_model() -> CrossEncoder | None:
@@ -25,12 +27,19 @@ def get_reranker_model() -> CrossEncoder | None:
     callers can fall back to the original Qdrant-ranked results instead of
     crashing the whole request.
     """
-    global _model, _device, _load_failed
-    if _model is not None:
+    # Double-checked locking, as in embedder.get_embedding_model().
+    if _model is not None or _load_failed:
+        # A failed load is not retried in this process.
         return _model
-    if _load_failed:
-        # Already failed once this process — don't hammer the disk on every call.
-        return None
+    with _model_lock:
+        if _model is None and not _load_failed:
+            _load_reranker_model()
+    return _model
+
+
+def _load_reranker_model() -> None:
+    """Load the cross-encoder into the module globals. Call with _model_lock held."""
+    global _model, _device, _load_failed
 
     cuda_available = torch.cuda.is_available()
     requested_device = settings.RERANKER_DEVICE.lower()
@@ -46,11 +55,11 @@ def get_reranker_model() -> CrossEncoder | None:
     )
     try:
         _model = CrossEncoder(
-        settings.RERANKER_MODEL_NAME,
-        device=_device,
-        cache_folder=settings.RERANKER_CACHE_DIR,
-        local_files_only=Path(settings.RERANKER_MODEL_NAME).is_dir(),
-    )
+            settings.RERANKER_MODEL_NAME,
+            device=_device,
+            cache_folder=settings.RERANKER_CACHE_DIR,
+            local_files_only=Path(settings.RERANKER_MODEL_NAME).is_dir(),
+        )
         logger.info("[reranker] Model ready on %s", _device)
     except Exception as exc:  # noqa: BLE001
         _load_failed = True
@@ -62,8 +71,6 @@ def get_reranker_model() -> CrossEncoder | None:
             exc,
         )
         _model = None
-
-    return _model
 
 
 def rerank_results(query: str, results: list[dict], top_n: int) -> list[dict]:

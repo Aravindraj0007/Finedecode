@@ -26,6 +26,7 @@
 # =============================================================================
 
 import logging
+import threading
 import uuid
 
 from qdrant_client import QdrantClient
@@ -48,6 +49,11 @@ logger = logging.getLogger(__name__)
 # Created once on first call to get_qdrant_client().
 # ---------------------------------------------------------------------------
 _client: QdrantClient | None = None
+_client_lock = threading.Lock()
+# Local (embedded) Qdrant is not built for concurrent writers: uploads and
+# deletions can run in several request threads at once, so writes are
+# serialised. Searches do not take the lock.
+_write_lock = threading.Lock()
 
 
 def get_qdrant_client() -> QdrantClient:
@@ -64,12 +70,12 @@ def get_qdrant_client() -> QdrantClient:
 
     if _client is not None:
         return _client
-
-    logger.info("Initializing Qdrant client at path: %s", settings.QDRANT_PATH)
-
-    _client = QdrantClient(path=settings.QDRANT_PATH, timeout=settings.QDRANT_TIMEOUT_SECONDS)
-
-    logger.info("Qdrant client initialized ✓")
+    # Double-checked locking: a local Qdrant path can only be opened once.
+    with _client_lock:
+        if _client is None:
+            logger.info("Initializing Qdrant client at path: %s", settings.QDRANT_PATH)
+            _client = QdrantClient(path=settings.QDRANT_PATH, timeout=settings.QDRANT_TIMEOUT_SECONDS)
+            logger.info("Qdrant client initialized ✓")
     return _client
 
 
@@ -178,10 +184,11 @@ def upsert_vectors(
                 )
             )
 
-        client.upsert(
-            collection_name=collection_name,
-            points=batch_points,
-        )
+        with _write_lock:
+            client.upsert(
+                collection_name=collection_name,
+                points=batch_points,
+            )
 
         upserted += len(batch_points)
         logger.debug(
@@ -224,10 +231,11 @@ def delete_document_points(
     if institution:
         conditions.append(FieldCondition(key="institution", match=MatchValue(value=institution)))
     document_filter = Filter(must=conditions)
-    client.delete(
-        collection_name=collection_name,
-        points_selector=FilterSelector(filter=document_filter),
-    )
+    with _write_lock:
+        client.delete(
+            collection_name=collection_name,
+            points_selector=FilterSelector(filter=document_filter),
+        )
     logger.info(
         "Deleted existing points for %s/%s in '%s'",
         institution,
