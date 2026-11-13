@@ -1,434 +1,159 @@
-# <!-- Team name --> · Tech for Good 2026
+# FinDecode
 
-Team repository for **Build with AI: Code for Communities** — GDG Coimbatore
-(hackathon **Aug 8–9, 2026**, GRD College).
+**Bank rules explained, with the page to prove it.**
 
-Everything your team does lives here from day one: the proposal, code, docs, and
-progress. Organizers follow along through this repo, so keep it active.
+FinDecode answers questions about Indian bank charges, account rules, loans, cards
+and RBI regulations. It answers only from official documents, and every answer
+cites the document and page it came from. Users can ask in English, Hindi or Tamil,
+by text or voice, or upload their own bank PDF (for example a loan agreement) and
+ask about it.
 
-## Start here
-1. **Fill in [`PROPOSAL.md`](./PROPOSAL.md)** and commit it by **Jul 24, 11:59 PM IST**. That's your Ideation-Phase submission.
-2. **Add your teammates** as collaborators (Settings → Collaborators), or ask your organizer to add them by GitHub username.
-3. **Build in the open** — commit early and often. Put source in `/src`, notes and diagrams in `/docs`.
+It is a retrieval-augmented generation (RAG) system with an optional **agentic
+workflow** built in LangGraph: it can refuse out-of-scope questions, ask clarifying
+questions, retry a weak search once, and check an answer against its evidence
+before showing it.
 
-## Repo layout
-| Path | For |
-|------|-----|
-| `PROPOSAL.md` | Your architecture proposal (the submission) |
-| `/src` | Application code |
-| `/docs` | Design notes, diagrams, research |
-| Issues | Track tasks; use the **Progress update** template for weekly check-ins |
-
-## Ground rules
-- Teams are **2–4 people**.
-- Keep the repo **public** — it's part of the open-source, tech-for-good spirit and helps judging.
-- Use the four SDG tracks; build something that helps a real community.
-
-Questions? Ping the organizers in the mixer WhatsApp group or open an issue.
-
-— GDG Coimbatore · TiE Kovai Con · GRD College · Startup Culture
-=======
-# FinDecode: Agentic AI-Powered Banking Knowledge Assistant
-
-## About the Project
-
-**FinDecode** is an Agentic AI-powered Banking Knowledge Assistant that answers customer queries using official banking documents through a **Retrieval-Augmented Generation (RAG)** pipeline. It also supports document-specific question answering by allowing users to upload **PDFs, DOCX, images, and text files**.
-
-The system is designed for **multilingual, source-grounded, and cost-effective** banking assistance. It indexes official documents from India's top banks, retrieves relevant knowledge using parent-child chunking and BAAI/bge-m3 embeddings in Qdrant, and generates grounded answers with citations using **Llama-3.3-70b-versatile**.
+> Not financial advice. Answers cover only the documents FinDecode has, and
+> charges change often. Always confirm with your bank.
 
 ---
 
-## Problem Statement
+## How it works
 
-Customers often struggle to understand banking regulations, service charges, account rules, KYC policies, loan documents, and official circulars because:
+```mermaid
+flowchart LR
+    U([Question<br/>EN / हिन्दी / தமிழ்]) --> T[Sarvam<br/>translate to English]
+    T --> R["Retrieve<br/>bge-m3 search in Qdrant<br/>filtered to the bank + RBI<br/>rerank top 20 → 5"]
+    R --> G["Generate<br/>LLM writes a JSON answer<br/>with quoted clauses"]
+    G --> V["Verify citations<br/>every quote must match<br/>the retrieved text"]
+    V --> B[Translate back]
+    B --> A([Answer + sources<br/>title · bank · page · date])
+```
 
-- Information is **spread across multiple websites** and lengthy PDFs.
-- Official documents use **complex legal/financial language**.
-- First-time and less technically literate users find this information especially difficult to **locate, interpret, and compare**.
-- There is **no single, intelligent system** that can answer banking queries from trusted sources.
+With `AGENT_MODE=true`, the middle steps run as a LangGraph agent:
+
+```mermaid
+flowchart TD
+    Q([Question]) --> A["analyse_query<br/>LLM: in scope? ambiguous? search query"]
+    A -->|out of scope| R1([Polite refusal])
+    A -->|too vague| R2([Clarifying question])
+    A -->|proceed| B["retrieve"]
+    B --> C{"grade_evidence<br/>no LLM"}
+    C -->|weak, first time| D["rewrite_query<br/>LLM, at most once"]
+    D -->|new query| B
+    D -->|no change| E
+    C -->|strong| E["generate"]
+    E --> F{"verify_answer<br/>1. numbers must appear in the evidence<br/>2. optional LLM check"}
+    F -->|supported| OK([Answer + sources])
+    F -->|details unsure| W([Answer + warning])
+    F -->|not supported| X([Couldn't verify, won't guess])
+```
+
+Details: [docs/AGENT.md](docs/AGENT.md).
+
+**Key design choices**
+- **Translate, then retrieve.** Questions are translated to English before searching, because the documents are in English.
+- **Small chunks to search, large chunks to answer from.** Searching uses ~500-character chunks; the LLM sees the surrounding ~2,000-character section.
+- **Bank-aware filtering.** "SBI minimum balance" searches SBI and RBI documents only, not every bank.
+- **Citations are checked, not trusted.** A quoted clause must appear word for word in the retrieved text, and it is shown with the page it is on.
+- **Documents are untrusted data.** Retrieved text, including user uploads, goes in a fenced block that the model is told never to obey. Uploads are also screened for hidden instructions, and Aadhaar, PAN, phone, email and account numbers are hidden before indexing.
 
 ---
 
-## Proposed Solution
+## Results
 
-Build a **multilingual Agentic AI platform** using RAG that:
+Measured on a 51-question gold set. Each answerable question names the exact
+document and page that contain the answer. Method and full numbers:
+[docs/EVAL.md](docs/EVAL.md).
 
-1. **Extracts and structures** document content using PyPDFLoader and PP-StructureV3.
-2. **Creates parent-child chunks** and generates BAAI/bge-m3 embeddings.
-3. **Stores** embeddings in Qdrant for fast, accurate retrieval.
-4. **Classifies** requests using a rule-based classifier (query-only vs. query + uploaded document).
-5. **Retrieves** relevant knowledge with parent-child retrieval for context-rich results.
-6. **Generates** grounded, accurate answers with source citations using Llama-3.3-70b-versatile through an API.
+**Retrieval (33 English questions):**
 
----
+| | Original hackathon code | Now |
+|---|---|---|
+| Correct page in top 5 | 45% | **91%** |
+| Retrieved pages from the asked-about bank | 60% | **91%** |
 
-## Tech Stack
+**Agent vs. no agent (12-question subset, same code and LLM):**
 
-| Component                  | Technology                          |
-| -------------------------- | ----------------------------------- |
-| **Frontend**               | React (Vite)                        |
-| **Backend**                | FastAPI                             |
-| **Framework**              | LangChain                           |
-| **Workflow / Routing**     | Rule-Based Request Classification   |
-| **PDF Loader**             | PyPDFLoader                         |
-| **OCR / Document Structure** | PaddleOCR — PP-StructureV3        |
-| **Chunking**               | Parent-Child Chunking               |
-| **Embedding**              | BAAI/bge-m3                         |
-| **Vector Database**        | Qdrant Embedded                     |
-| **LLM**                    | Llama-3.3-70b-versatile             |
+| | No agent | Agent |
+|---|---|---|
+| Factual questions | 2 correct, 1 partial, 1 wrong | 2 correct, 1 partial, 1 wrong |
+| Should-decline questions (off-topic, advice, injection) | 4/4 declined | 4/4 declined |
+| Vague questions ("What are the charges?") | "not found" | asks a clarifying question |
+| LLM calls per question | 1.0 | 2.2 |
+
+12 questions is a small sample. The agent is **off by default** (`AGENT_MODE=false`).
 
 ---
 
-## High-Level Architecture
+## Tech stack
+
+| Part | Choice |
+|---|---|
+| API | FastAPI (Python 3.10) |
+| Frontend | React 19 + Vite, plain CSS |
+| Embeddings / reranker | BAAI/bge-m3 / BAAI/bge-reranker-v2-m3 (sentence-transformers, CPU) |
+| Vector store | Qdrant (embedded, local folder) |
+| LLM | `openai/gpt-oss-120b` via Groq (any OpenAI-compatible API) |
+| Agent | LangGraph |
+| Hindi/Tamil, voice | Sarvam AI (translation, speech-to-text, text-to-speech) |
+| Tooling | uv, ruff, pytest, Docker, GitHub Actions |
+
+---
+
+## Quick start
+
+You need Python 3.10, [uv](https://docs.astral.sh/uv/), Node 22, a Groq API key and
+(for Hindi/Tamil and voice) a Sarvam API key.
+
+```bash
+cp .env.example .env              # fill in LLM_API_KEY and SARVAM_API_KEY
+make install                      # uv sync + npm ci in frontend/
+make corpus                       # render the document corpus to PDFs in data/raw/
+make ingest                       # build the search index (about 2.5 h on CPU the first time)
+make run-api                      # API on http://localhost:8000  (docs at /docs)
+make run-web                      # app on http://localhost:5173
+```
+
+On Windows without `make`, run the raw commands listed in
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Docker is optional (`make docker-build`).
+
+Tests: `make test` (215 backend tests) and `cd frontend && npm test` (20 frontend tests).
+
+---
+
+## Project layout
 
 ```text
-                              USER
-                                │
-                                ▼
-                         Frontend (React Vite)
-                                │
-                                ▼
-                         FastAPI Backend
-                                │
-                                ▼
-                  Rule-Based Request Classifier
-                                │
-                  ┌─────────────┴─────────────┐
-                  │                           │
-                  ▼                           ▼
-        User bank query             User Query + Upload
-           (general)                        │
-                  │                    File Type Detection
-                  │                         │
-                  └─────────────┬───────────┘
-                                ▼
-                         Retrieval System
-                                │
-                  ┌─────────────┼─────────────┐
-                  │             │             │
-                  ▼             ▼             ▼
-           Metadata Filter   BGE-M3       Context Builder
-                                │
-                                ▼
-                          Qdrant (VectorDB)
-                                │
-                                ▼
-                  Parent-Child Retrieval (Chunking)
-                                │
-                                ▼
-                         Relevant Context
-                                │
-                                ▼
-                      Response Generation
-                                │
-                                ▼
-                   Llama-3.3-70b-versatile
-                           (API Key)
-                                │
-                                ▼
-                    Grounded Answer + Citations
+backend/
+  api/         chat, upload, health endpoints
+  retrieval/   search, bank filter, reranker, Qdrant store, context building
+  generation/  prompts, answer + citation checks, LLM client, token usage
+  agent/       LangGraph workflow
+  language/    Sarvam translation and speech
+  guardrails/  PII redaction, injection screening (uploads)
+  ingestion/   PDF loading, chunking, metadata, document dates, embeddings
+frontend/      React app
+eval/          gold questions, evaluation harness, results
+scripts/       corpus building and ingestion
+docs/          AGENT, EVAL, DEVELOPMENT, FRONTEND, PROJECT_STATUS
 ```
 
 ---
 
-## Three-Workflow Architecture
+## Limitations
 
-FinDecode uses three distinct workflows that collaborate to process queries:
+- **Coverage is partial.** 67 documents from 10 institutions: SBI, HDFC, ICICI, Axis, Kotak, Union Bank, Indian Bank, Canara Bank, Bank of Baroda and RBI.
+- **Page numbers** refer to PDFs rebuilt from the original document text; the original bank PDFs were not available.
+- **A wrong figure can sit next to a real citation.** If a page lists several fees, the model can pick the wrong one, and neither check catches it (seen once in evaluation).
+- **No OCR.** Scanned PDFs and photos can't be read.
+- **No conversation memory.** Each question stands alone.
+- **Speed.** On a CPU-only machine, search plus reranking takes about 20 seconds per question.
+- **Groq free tier.** About 200k tokens per day; the agent uses roughly twice the LLM calls.
+- **Romanised Hindi/Tamil** ("kitna hai") is treated as English.
 
-### 1. Rule-Based Request Classifier
-- **Determines** whether the request contains only a user query or a user query together with an uploaded file.
-- **Routes** query-only requests to the permanent banking knowledge retrieval path.
-- **Routes** upload-based requests to the document-specific processing and retrieval path.
-- **Uses deterministic rules** rather than an additional LLM or Supervisor Agent — fast, reliable, and cost-effective.
-
-### 2. Retrieval Workflow
-- Receives the retrieval request after the rule-based classifier determines the required path.
-- **Applies** relevant metadata filters (bank name, document type, etc.).
-- **Creates** the query embedding using BAAI/bge-m3.
-- **Searches** Qdrant for relevant child chunks.
-- **Retrieves** the associated parent context to preserve broader document meaning.
-- **Builds** the evidence context for the Response Agent.
-
-### 3. Response Workflow
-- Receives the user question and retrieved evidence.
-- **Uses** Llama-3.3-70b-versatile through the configured API.
-- **Generates** a grounded and understandable response based on retrieved evidence.
-- **Provides** source/page citations when available and avoids unsupported claims.
-
----
-
-## Knowledge Ingestion Pipeline
-
-The knowledge ingestion pipeline prepares official bank documents for retrieval. **PyPDFLoader** is the primary loader for text-based PDFs. **PP-StructureV3** is used when a PDF is scanned, image-based, or requires advanced document-structure extraction such as tables and layout.
-
-```text
-Official Bank Documents
-         │
-         ▼
-    File Type Detection
-         │
-    ┌────┼────────────────┐
-    │    │                │
-    ▼    ▼                ▼
-  PDF  Complex/Scanned  Other Text
-    │    │                │
-    ▼    ▼                ▼
-  PyPDF PP-StructureV3  Native Parser
-  Loader (OCR+Structure)
-    │    │                │
-    └────┴────────────────┘
-         │
-         ▼
-    Parent-Child Chunking
-         │
-         ▼
-    BAAI/bge-m3 Embeddings
-         │
-         ▼
-    Qdrant Embedded
-    (bank_knowledge)
-```
-
----
-
-## Runtime Query Workflow
-
-At runtime, the request is first classified using simple rule-based logic. The Retrieval Agent searches Qdrant and retrieves child chunks together with their parent context. The Response Agent generates the final grounded response.
-
-```text
-User Query
-     │
-     ▼
-React Frontend
-     │
-     ▼
-FastAPI Backend
-     │
-     ▼
-Rule-Based Request Classification
-     │
-     ├──── Query Only ──────────────┐
-     │                              │
-     └──── Query + PDF/Image/DOC ───┤
-                                    ▼
-                             Retrieval System
-                                    │
-                          Metadata / Query Filtering
-                                    │
-                             BGE-M3 Embedding
-                                    │
-                              Qdrant Search
-                                    │
-                           Child Chunk Matches
-                                    │
-                          Retrieve Parent Context
-                                    │
-                             Context Builder
-                                    │
-                          Response Generation
-                                    │
-                                    ▼
-                      Llama-3.3-70b-versatile
-                               (API Key)
-                                    │
-                                    ▼
-                        Grounded Answer + Citations
-```
-
----
-
-## Project Structure
-
-```text
-FinDecode/
-│
-├── frontend/                              # React + Vite frontend application
-│   ├── src/
-│   │   ├── components/                    #   Reusable UI components
-│   │   ├── pages/                         #   Page-level components
-│   │   ├── services/                      #   API service modules
-│   │   └── App.jsx                        #   Root React component
-│   ├── public/                            #   Static public assets
-│   ├── package.json                       #   Node.js dependencies
-│   └── vite.config.js                     #   Vite build configuration
-│
-├── backend/                               # FastAPI server & business logic
-│   ├── main.py                            #   Application entry point
-│   ├── api/                               #   API route handlers
-│   │   ├── chat.py                        #     Chat query endpoints
-│   │   ├── upload.py                      #     File upload endpoints
-│   │   └── health.py                      #     Health check endpoint
-│   │
-│   ├── agent/                             #   Optional LangGraph agent (AGENT_MODE)
-│   │   ├── graph.py                       #     analyse -> retrieve -> grade -> generate -> verify
-│   │   └── prompts.py                     #     Prompts for the agent's own LLM calls
-│   │
-│   ├── retrieval/                         #   Finding the evidence
-│   │   ├── search.py                      #     run_retrieval: bank scoping, Qdrant search, rerank
-│   │   ├── institutions.py                #     Which banks / RBI a question names
-│   │   ├── filters.py                     #     Qdrant payload filters
-│   │   ├── qdrant_store.py                #     Embedded Qdrant client & collections
-│   │   ├── reranker.py                    #     Cross-encoder reranker
-│   │   └── context.py                     #     Sources + SOURCE blocks for the LLM
-│   │
-│   ├── generation/                        #   Writing the cited answer
-│   │   ├── answer.py                      #     run_response: LLM JSON answer + citation checks
-│   │   ├── prompts.py                     #     Answer prompts and build_prompt
-│   │   ├── llm_client.py                  #     OpenAI-compatible client (Groq), JSON parsing
-│   │   └── usage.py                       #     Per-request token / latency totals
-│   │
-│   ├── language/                          #   Multilingual input/output
-│   │   └── sarvam.py                      #     Sarvam translation, STT, TTS
-│   │
-│   ├── guardrails/                        #   Upload PII redaction, injection screening
-│   │
-│   ├── ingestion/                         #   Document ingestion pipeline
-│   │   ├── pdf_loader.py                  #     PDF text extraction (PyPDFLoader)
-│   │   ├── metadata.py                    #     Metadata generation
-│   │   ├── dates.py                       #     Effective-date detection
-│   │   ├── chunker.py                     #     Parent-child chunking
-│   │   ├── embedder.py                    #     BAAI/bge-m3 embedding generation
-│   │   └── ingest_pipeline.py             #     Full pipeline orchestrator
-│   │
-│   ├── uploads/                           #   Uploaded file storage
-│   │   └── session_documents/             #     Session-specific uploads
-│   │
-│   └── utils/                             #   Shared utilities
-│       ├── logger.py                      #     Centralized logging config
-│       └── helpers.py                     #     General-purpose helpers
-│
-├── data/                                  # Document data storage
-│   └── raw/                               #   Original bank PDFs
-│
-├── qdrant_db/                             # Qdrant vector database storage
-│   ├── bank_knowledge/                    #   Pre-indexed bank document vectors
-│   └── uploaded_documents/                #   User-uploaded document vectors
-│
-├── models/                                # Model weight cache
-│   └── embeddings/                        #   BAAI/bge-m3 model cache
-│
-├── scripts/                               # Utility scripts
-│   └── ingest_all.py                      #   Ingest all documents in data/raw/ (--recreate to rebuild)
-│
-├── config.py                              # Central configuration (Pydantic Settings)
-├── requirements.txt                       # Python dependencies
-├── .env                                   # Environment variables (not committed)
-├── .env.example                           # Example environment variables template
-├── .gitignore                             # Git ignore rules
-└── README.md                              # This file
-```
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- **Python 3.10+** installed on your system.
-- **Node.js 18+** and **npm** for the React frontend.
-- **Llama-3.3-70b-versatile** API key from [Groq](https://console.groq.com/) or another provider.
-- **Git** for version control.
-
-### Installation
-
-1. **Clone the repository**
-
-   ```bash
-   git clone https://github.com/your-username/FinDecode.git
-   cd FinDecode
-   ```
-
-2. **Set up the backend**
-
-   ```bash
-   # Create and activate a virtual environment
-   python -m venv venv
-
-   # Windows
-   venv\Scripts\activate
-
-   # macOS / Linux
-   source venv/bin/activate
-
-   # Install Python dependencies
-   pip install -r requirements.txt
-   ```
-
-3. **Set up the frontend**
-
-   ```bash
-   cd frontend
-   npm install
-   cd ..
-   ```
-
-4. **Configure environment variables**
-
-   Copy the `.env.example` file to `.env` and configure your specific settings:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   Ensure you update the LLM API configuration inside `.env`:
-   ```bash
-   # Set your Llama API key and endpoint
-   LLM_API_BASE_URL=https://api.groq.com/openai/v1
-   LLM_API_KEY=your_groq_api_key_here
-   LLM_MODEL_NAME=llama-3.3-70b-versatile
-   ```
-
-5. **Ingest bank documents** *(optional — required for banking queries)*
-
-   Place official bank PDF documents in `data/raw/` and run:
-
-   ```bash
-   python scripts/ingest_all.py
-   ```
-
-6. **Start the application**
-
-   ```bash
-   # Terminal 1 — Start the FastAPI backend
-   uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
-
-   # Terminal 2 — Start the React frontend
-   cd frontend
-   npm run dev
-   ```
-
-   - Backend API: **http://localhost:8000** (docs at `/docs`)
-   - Frontend UI: **http://localhost:5173**
-
----
-
-## Usage
-
-### General Banking Queries
-
-Ask questions about banking regulations, service charges, account rules, KYC policies, or loan documents. The system searches its indexed knowledge base using parent-child retrieval and provides grounded answers with citations.
-
-### Document Upload & Q&A
-
-Upload your own **PDF, DOCX, image, or text** files and ask questions specifically about the uploaded content. The document is processed using the appropriate parser (PyPDFLoader or PP-StructureV3) and made available for retrieval.
-
-### Example Queries
-
-- "What are the minimum balance requirements for SBI savings accounts?"
-- "Explain the KYC verification process for HDFC Bank."
-- "What are the penalty charges for premature FD withdrawal in ICICI Bank?"
-
----
-
-
-## Scripts
-
-| Script                           | Description                                              |
-| -------------------------------- | -------------------------------------------------------- |
-| `scripts/ingest_all.py`          | Runs the full ingestion pipeline on all docs in `data/raw/`; `--recreate` deletes the bank collection first |
-
----
+Full status, decisions and next steps: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## License
 
-This project is licensed under the **MIT License**.
+MIT, see [LICENSE](LICENSE).
